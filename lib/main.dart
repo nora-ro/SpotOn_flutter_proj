@@ -1,3 +1,16 @@
+/*import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
+import 'screens/ta/ta_reports_screen.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  runApp(const SpotOnReportsPreviewApp());
+}*/
+
 import 'package:flutter/material.dart';
 import 'package:spot_on/screens/ta/ta_reports_screen.dart';
 
