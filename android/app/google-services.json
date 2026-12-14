@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "140581965326",
+    "firebase_url": "https://prova-fa484-default-rtdb.firebaseio.com",
+    "project_id": "prova-fa484",
+    "storage_bucket": "prova-fa484.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:140581965326:android:e6f13ec0a7cf178a77765f",
+        "android_client_info": {
+          "package_name": "com.pro.spot_on"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyADrUot5eL55Aanem2akvmGEAHLsAvVkM4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
