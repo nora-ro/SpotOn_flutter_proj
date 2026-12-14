@@ -1,22 +1,52 @@
 import 'package:flutter/material.dart';
-import 'screens/shared/contact_support_screen.dart';
+import 'package:spot_on/screens/ta/ta_reports_screen.dart';
 
 void main() {
-  runApp(const SpotOnTestApp());
+  runApp(const SpotOnReportsPreviewApp());
 }
 
-class SpotOnTestApp extends StatelessWidget {
-  const SpotOnTestApp({super.key});
+class SpotOnReportsPreviewApp extends StatelessWidget {
+  const SpotOnReportsPreviewApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return const MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'SpotOn - Contact Support Test',
-      theme: ThemeData(
-        useMaterial3: true,
-      ),
-      home: const ContactSupportScreen(),
+      title: 'SpotOn - TA Reports',
+      home: _ReportsPreviewHome(),
+    );
+  }
+}
+
+class _ReportsPreviewHome extends StatefulWidget {
+  const _ReportsPreviewHome();
+
+  @override
+  State<_ReportsPreviewHome> createState() => _ReportsPreviewHomeState();
+}
+
+class _ReportsPreviewHomeState extends State<_ReportsPreviewHome> {
+  int _navIndex = 1; // 1 = Reports
+
+  @override
+  Widget build(BuildContext context) {
+    return TaReportsScreen(
+      navIndex: _navIndex,
+      onNavTap: (index) {
+        setState(() => _navIndex = index);
+
+        if (index != 1) {
+          final tabName = index == 0 ? 'Dashboard' : 'Profile';
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 1),
+              content: Text('Switched to $tabName tab (index: $index)'),
+            ),
+          );
+        }
+      },
     );
   }
 }
