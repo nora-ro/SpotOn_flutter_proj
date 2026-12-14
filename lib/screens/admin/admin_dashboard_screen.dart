@@ -1,0 +1,439 @@
+import 'package:flutter/material.dart';
+import '../../componants/admin_bottom_nav.dart';
+import '../../componants/dashed_border.dart';
+import '../../models/admin_lab_model.dart';
+import '../../services/admin_lab_service.dart';
+
+/// Campus Atlas — لوحة تحكم الأدمن: خريطة المعامل المعايَرة + كارت لكل معمل.
+class AdminDashboardScreen extends StatefulWidget {
+  final String adminName;
+  final String adminTitle;
+  final int navIndex;
+  final ValueChanged<int>? onNavTap;
+  final VoidCallback? onCalibrateTap;
+  final ValueChanged<AdminLabModel>? onRecalibrateTap;
+
+  const AdminDashboardScreen({
+    super.key,
+    this.adminName = 'Dr. Salma Hassan',
+    this.adminTitle = 'Chief Cartographer',
+    this.navIndex = 0,
+    this.onNavTap,
+    this.onCalibrateTap,
+    this.onRecalibrateTap,
+  });
+
+  @override
+  State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
+}
+
+class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+  // نفس لوحة ألوان Parchment المستخدمة في شاشات الـ TA
+  static const Color _bgParchment = Color(0xFFE8D2A5);
+  static const Color _bgGlow = Color(0xFFF3E2BE);
+  static const Color _cardSurface = Color(0xFFF3E2BE);
+  static const Color _innerBox = Color(0xFFDAB878);
+  static const Color _divider = Color(0xFFA8894F);
+  static const Color _cardBorder = Color(0xFF7D5D3B);
+  static const Color _inkDark = Color(0xFF3A2416);
+  static const Color _inkMuted = Color(0xFF6E5238);
+  static const Color _accentRed = Color(0xFF8C2D2D);
+  static const Color _okBg = Color(0xFFD6E8DC);
+  static const Color _okText = Color(0xFF1F6E4A);
+  static const Color _driftBg = Color(0xFFEBCFD6);
+  static const Color _driftText = Color(0xFF8C3A5A);
+
+  List<AdminLabModel> _labs = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLabs();
+  }
+
+  Future<void> _loadLabs() async {
+    final data = await AdminLabService.instance.fetchLabs();
+    if (!mounted) return;
+    setState(() {
+      _labs = data;
+      _isLoading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _bgParchment,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.3),
+            radius: 1.1,
+            colors: [_bgGlow, _bgParchment],
+            stops: [0.0, 1.0],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator(color: _inkDark))
+              : RefreshIndicator(
+                  color: _inkDark,
+                  onRefresh: _loadLabs,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildHeader(),
+                        const SizedBox(height: 16),
+                        _buildMapCard(),
+                        for (final lab in _labs) ...[
+                          const SizedBox(height: 16),
+                          _buildLabCard(lab),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+      ),
+      bottomNavigationBar: AdminBottomNav(
+        currentIndex: widget.navIndex,
+        onTap: widget.onNavTap,
+      ),
+    );
+  }
+
+  // ---------------- Header ----------------
+  Widget _buildHeader() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'CAMPUS ATLAS',
+                style: TextStyle(
+                  fontFamily: 'Georgia',
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: _inkDark,
+                  letterSpacing: 0.4,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${widget.adminName} · ${widget.adminTitle}',
+                style: const TextStyle(
+                  fontFamily: 'Georgia',
+                  fontStyle: FontStyle.italic,
+                  fontSize: 12.5,
+                  color: _inkMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Material(
+          color: _inkDark,
+          borderRadius: BorderRadius.circular(4),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(4),
+            onTap: widget.onCalibrateTap,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.wifi_tethering, size: 15, color: _bgGlow),
+                  SizedBox(width: 5),
+                  Text(
+                    'Calibrate',
+                    style: TextStyle(
+                      fontFamily: 'Georgia',
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: _bgGlow,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------- Map card ----------------
+  Widget _buildMapCard() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _cardSurface,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: _inkDark, width: 2),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x263A2416), offset: Offset(0, 3), blurRadius: 6),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Calibrated Laboratory Map',
+                style: TextStyle(
+                  fontFamily: 'Georgia',
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: _inkDark,
+                ),
+              ),
+              Text(
+                '${_labs.length} Active Beacons',
+                style: const TextStyle(
+                  fontFamily: 'Georgia',
+                  fontStyle: FontStyle.italic,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: _accentRed,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: _innerBox,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: _divider, width: 1),
+            ),
+            child: DashedBorder(
+              color: _cardBorder,
+              radius: 2,
+              child: SizedBox(
+                height: 78,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (int i = 0; i < _labs.length; i++) ...[
+                      if (i > 0) const DashedVerticalLine(color: _cardBorder),
+                      Expanded(child: _MapCell(lab: _labs[i])),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------- Lab card ----------------
+  Widget _buildLabCard(AdminLabModel lab) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _cardSurface,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: _cardBorder, width: 1.5),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x263A2416), offset: Offset(0, 3), blurRadius: 6),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      lab.name.toUpperCase(),
+                      style: const TextStyle(
+                        fontFamily: 'Georgia',
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: _inkDark,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${lab.locationLabel} · ${lab.toleranceLabel}',
+                      style: const TextStyle(
+                        fontFamily: 'Georgia',
+                        fontSize: 11.5,
+                        color: _inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _statusBadge(lab),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            decoration: BoxDecoration(
+              color: _innerBox,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: _divider, width: 1),
+            ),
+            child: Row(
+              children: [
+                Expanded(child: _StatCell(label: 'avgM', value: lab.avgM)),
+                Expanded(child: _StatCell(label: 'avgV', value: lab.avgV)),
+                Expanded(child: _StatCell(label: 'avgH', value: lab.avgH)),
+              ],
+            ),
+          ),
+          if (lab.hasDrift) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: InkWell(
+                onTap: () => widget.onRecalibrateTap?.call(lab),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                  child: Text(
+                    'Recalibrate Lab →',
+                    style: TextStyle(
+                      fontFamily: 'Georgia',
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: _accentRed,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _statusBadge(AdminLabModel lab) {
+    final ok = !lab.hasDrift;
+    final fg = ok ? _okText : _driftText;
+    return DashedBorder(
+      color: fg,
+      background: ok ? _okBg : _driftBg,
+      radius: 2,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Text(
+          ok ? 'Calibrated' : 'Drift Alert',
+          style: TextStyle(
+            fontFamily: 'Georgia',
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: fg,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// خانة معمل واحد داخل الخريطة: beacon + اسم الغرفة.
+class _MapCell extends StatelessWidget {
+  final AdminLabModel lab;
+  const _MapCell({required this.lab});
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = lab.hasDrift
+        ? const Color(0xFFC2547A)
+        : const Color(0xFF2E8B8B);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFFF3E2BE),
+            border: Border.all(color: const Color(0xFF3A2416), width: 1.5),
+          ),
+          child: Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: dot,
+              border: Border.all(color: const Color(0xFF3A2416), width: 1),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'LAB ${lab.roomCode}',
+          style: const TextStyle(
+            fontFamily: 'Georgia',
+            fontSize: 9,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+            color: Color(0xFF3A2416),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatCell extends StatelessWidget {
+  final String label;
+  final double value;
+  const _StatCell({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: 'Georgia',
+            fontSize: 11,
+            color: Color(0xFF6E5238),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          AdminLabModel.formatMicroTesla(value),
+          style: const TextStyle(
+            fontFamily: 'Georgia',
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF3A2416),
+          ),
+        ),
+      ],
+    );
+  }
+}
