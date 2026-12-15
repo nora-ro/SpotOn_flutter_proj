@@ -1,7 +1,18 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:spot_on/services/support_service.dart';
- class ContactSupportScreen extends StatefulWidget {
-  const ContactSupportScreen({super.key});
+
+class ContactSupportScreen extends StatefulWidget {
+  final String? senderId;
+  final String? senderName;
+  final String? senderRole;
+
+  const ContactSupportScreen({
+    super.key,
+    this.senderId,
+    this.senderName,
+    this.senderRole,
+  });
 
   @override
   State<ContactSupportScreen> createState() => _ContactSupportScreenState();
@@ -13,7 +24,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
   final _messageController = TextEditingController();
   bool _isSending = false;
 
-  // الألوان  من تصميم Figma
+  // الألوان من تصميم Figma
   static const Color _bgCenter = Color(0xFFF6E9CC);
   static const Color _bgMid = Color(0xFFD8BC8A);
   static const Color _cardBg = Color(0xFFE8D2A5);
@@ -27,6 +38,41 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
     super.dispose();
   }
 
+  String _resolveSenderId() {
+    if (widget.senderId != null && widget.senderId!.trim().isNotEmpty) {
+      return widget.senderId!.trim();
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null && user.uid.isNotEmpty) {
+      return user.uid;
+    }
+    return 'guest_user';
+  }
+
+  String _resolveSenderName() {
+    if (widget.senderName != null && widget.senderName!.trim().isNotEmpty) {
+      return widget.senderName!.trim();
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null &&
+        user.displayName != null &&
+        user.displayName!.trim().isNotEmpty) {
+      return user.displayName!.trim();
+    }
+    if (user != null && user.email != null && user.email!.trim().isNotEmpty) {
+      return user.email!.trim();
+    }
+    return 'SpotOn User';
+  }
+
+  String _resolveSenderRole() {
+    final role = widget.senderRole?.trim().toLowerCase();
+    if (role == 'ta' || role == 'student') {
+      return role!;
+    }
+    return 'student';
+  }
+
   Future<void> _sendTicket() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -34,6 +80,9 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
 
     try {
       await SupportService.instance.submitTicket(
+        senderId: _resolveSenderId(),
+        senderName: _resolveSenderName(),
+        senderRole: _resolveSenderRole(),
         subject: _subjectController.text,
         message: _messageController.text,
       );
@@ -60,13 +109,14 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
       if (mounted) setState(() => _isSending = false);
     }
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        //  (Parchment Radial Gradient)
+        // (Parchment Radial Gradient)
         decoration: const BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(0.0, -0.15),
@@ -82,7 +132,8 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                padding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     minHeight: constraints.maxHeight - 48,
@@ -242,7 +293,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
             ),
             const SizedBox(height: 18),
 
-            //  Message
+            // Message
             const Text(
               'Message',
               style: TextStyle(

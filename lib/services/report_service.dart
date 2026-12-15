@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -21,47 +22,115 @@ class ReportService {
   ReportService._();
   static final ReportService instance = ReportService._();
 
-  /// جلب تقارير المعامل (حاليًا بيانات محاكية مطابقة للتصميم، وجاهزة للاستبدال بـ Firestore)
-  Future<List<LabReportModel>> fetchReports() async {
-    await Future.delayed(const Duration(milliseconds: 250));
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-    final currentReport = LabReportModel(
-      reportId: 'rep_2026_12_10_emb',
-      labId: 'lab_302',
-      labName: 'EMBEDDED SYSTEMS LAB',
-      floorLabel: 'Floor 3 · Room 302',
-      dateLabel: 'Dec 10, 2026',
-      dateKey: '2026-12-10',
-      enrolledCount: 30,
-      checkedInCount: 24,
-      firstArrival: DateTime(2026, 12, 10, 8, 58, 12),
-      latestArrival: DateTime(2026, 12, 10, 9, 14, 22),
-      attendees: _sampleAttendees(
-        count: 24,
-        baseDate: DateTime(2026, 12, 10, 8, 58, 12),
-        lateAfter: DateTime(2026, 12, 10, 9, 10, 0),
-      ),
-    );
+  /// جلب تقارير المعامل من Firestore (labs + attendance_logs)
+  Future<List<LabReportModel>> fetchReports({String? labId}) async {
+    Query labsQuery = _firestore.collection('labs');
+    if (labId != null && labId.trim().isNotEmpty) {
+      labsQuery = labsQuery.where(FieldPath.documentId, isEqualTo: labId.trim());
+    }
 
-    final previousReport = LabReportModel(
-      reportId: 'rep_2026_12_09_rob',
-      labId: 'lab_204',
-      labName: 'ROBOTICS & VISION LAB',
-      floorLabel: 'Floor 2 · Room 204',
-      dateLabel: 'Dec 09, 2026',
-      dateKey: '2026-12-09',
-      enrolledCount: 30,
-      checkedInCount: 27,
-      firstArrival: DateTime(2026, 12, 9, 9, 0, 5),
-      latestArrival: DateTime(2026, 12, 9, 9, 9, 40),
-      attendees: _sampleAttendees(
-        count: 27,
-        baseDate: DateTime(2026, 12, 9, 9, 0, 5),
-        lateAfter: DateTime(2026, 12, 9, 9, 15, 0),
-      ),
-    );
+    final labsSnapshot = await labsQuery.get();
+    final List<LabReportModel> reports = [];
 
-    return [currentReport, previousReport];
+    for (final labDoc in labsSnapshot.docs) {
+      final labData = labDoc.data();
+      final currentLabId = labDoc.id;
+
+      final logsSnapshot = await _firestore
+          .collection('attendance_logs')
+          .where('lab_id', isEqualTo: currentLabId)
+          .get();
+
+      if (logsSnapshot.docs.isEmpty) continue;
+
+      final Map<String, List<StudentAttendanceEntry>> logsByDate = {};
+
+      for (final logDoc in logsSnapshot.docs) {
+        final data = logDoc.data();
+        final dateKey = (data['date_key'] ?? data['dateKey'] ?? '')
+            .toString()
+            .trim();
+        if (dateKey.isEmpty) continue;
+
+        final rawTime = data['check_in_time'] ?? data['checkInTime'];
+        final normalizedMap = Map<String, dynamic>.from(data);
+        if (rawTime is Timestamp) {
+          normalizedMap['check_in_time'] = rawTime.toDate();
+        }
+
+        final entry = StudentAttendanceEntry.fromFirestoreMap(
+          normalizedMap,
+          fallbackId: logDoc.id,
+        );
+
+        logsByDate.putIfAbsent(dateKey, () => []).add(entry);
+      }
+
+      final sortedDates = logsByDate.keys.toList()
+        ..sort((a, b) => b.compareTo(a));
+
+      for (final dateKey in sortedDates) {
+        final attendees = logsByDate[dateKey]!
+          ..sort((a, b) => a.checkInTime.compareTo(b.checkInTime));
+
+        final firstArrival = attendees.first.checkInTime;
+        final latestArrival = attendees.last.checkInTime;
+        final parsedDate = DateTime.tryParse(dateKey) ?? firstArrival;
+
+        final labMap = labData is Map ? Map<String, dynamic>.from(labData) : <String, dynamic>{};
+
+        final labName =
+        (labMap['lab_name'] ?? labMap['labName'] ?? currentLabId).toString();
+
+        final floorLabel =
+        (labMap['floor_label'] ?? labMap['floorLabel'] ?? 'Floor 1').toString();
+
+        final enrolledCount =
+            ((labMap['enrolled_count'] ?? labMap['enrolledCount']) as num?)?.toInt() ??
+                attendees.length;
+
+        reports.add(
+          LabReportModel(
+            reportId: 'rep_${dateKey}_$currentLabId',
+            labId: currentLabId,
+            labName: labName,
+            floorLabel: floorLabel,
+            dateLabel: _formatDateLabel(parsedDate),
+            dateKey: dateKey,
+            enrolledCount: enrolledCount,
+            checkedInCount: attendees.length,
+            firstArrival: firstArrival,
+            latestArrival: latestArrival,
+            attendees: attendees,
+          ),
+        );
+      }
+    }
+
+    reports.sort((a, b) => b.dateKey.compareTo(a.dateKey));
+    return reports;
+  }
+
+  static String _formatDateLabel(DateTime dt) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final monthName = months[(dt.month - 1).clamp(0, 11)];
+    final day = dt.day.toString().padLeft(2, '0');
+    return '$monthName $day, ${dt.year}';
   }
 
   /// تصدير التقرير إلى CSV بهدوء ودون تعطيل أو نوافذ مزعجة
@@ -73,7 +142,6 @@ class ReportService {
         .replaceAll(RegExp(r'^_+|_+$'), '');
     final fileName = 'spoton_${safeLab}_${report.dateKey}.csv';
 
-    // نسخ المحتوى للحافظة كخيار فوري ومريح على كل المنصات (بما فيها الويب)
     await Clipboard.setData(ClipboardData(text: csv));
 
     String? filePath;
@@ -93,53 +161,5 @@ class ReportService {
       savedPath: filePath,
       csvContent: csv,
     );
-  }
-
-  static List<StudentAttendanceEntry> _sampleAttendees({
-    required int count,
-    required DateTime baseDate,
-    required DateTime lateAfter,
-  }) {
-    const names = [
-      'Nora Hassan',
-      'Omar Khaled',
-      'Salma Mahmoud',
-      'Youssef Adel',
-      'Mariam Tarek',
-      'Karim Mostafa',
-      'Hana Samir',
-      'Ziad Ashraf',
-      'Farida Sherif',
-      'Mahmoud Ehab',
-      'Nada Waleed',
-      'Amr Hossam',
-      'Laila Magdy',
-      'Tamer Nabil',
-      'Jana Hesham',
-      'Basel Rami',
-      'Dina Karam',
-      'Kareem Fathy',
-      'Menna Ayman',
-      'Hassan Osama',
-      'Rana Yasser',
-      'Seif Mohamed',
-      'Yasmin Hazem',
-      'Ali Reda',
-      'Salma Wael',
-      'Mona Gamal',
-      'Adham Tamer',
-    ];
-
-    return List.generate(count, (index) {
-      final time = baseDate.add(Duration(seconds: index * 42));
-      final code = (20230101 + index).toString();
-      return StudentAttendanceEntry(
-        studentId: 'stu_${index + 1}',
-        fullName: names[index % names.length],
-        universityId: code,
-        checkInTime: time,
-        isLate: time.isAfter(lateAfter),
-      );
-    });
   }
 }

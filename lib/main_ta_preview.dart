@@ -1,7 +1,8 @@
-/*import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:spot_on/screens/ta/ta_reports_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
-import 'screens/ta/ta_reports_screen.dart';
+
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -9,15 +10,7 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
   runApp(const SpotOnReportsPreviewApp());
-}*/
-
-import 'package:flutter/material.dart';
-import 'package:spot_on/screens/ta/ta_reports_screen.dart';
-
-void main() {
-  runApp(const SpotOnReportsPreviewApp());
 }
-
 class SpotOnReportsPreviewApp extends StatelessWidget {
   const SpotOnReportsPreviewApp({super.key});
 

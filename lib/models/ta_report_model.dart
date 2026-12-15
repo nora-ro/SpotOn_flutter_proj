@@ -25,31 +25,46 @@ class StudentAttendanceEntry {
 
   Map<String, dynamic> toMap() {
     return {
-      'studentId': studentId,
-      'fullName': fullName,
-      'universityId': universityId,
-      'checkInTime': checkInTime.toIso8601String(),
-      'isLate': isLate,
+      'student_id': studentId,
+      'full_name': fullName,
+      'university_id': universityId,
+      'check_in_time': checkInTime.toIso8601String(),
+      'is_late': isLate,
     };
   }
 
   factory StudentAttendanceEntry.fromMap(Map<String, dynamic> map) {
-    final rawTime = map['checkInTime'];
+    return StudentAttendanceEntry.fromFirestoreMap(map);
+  }
+
+  factory StudentAttendanceEntry.fromFirestoreMap(
+      Map<String, dynamic> map, {
+        String fallbackId = '',
+      }) {
+    final rawTime = map['check_in_time'] ?? map['checkInTime'];
     DateTime parsedTime;
     if (rawTime is DateTime) {
       parsedTime = rawTime;
     } else if (rawTime is String) {
       parsedTime = DateTime.tryParse(rawTime) ?? DateTime.now();
+    } else if (rawTime != null && rawTime.toString().contains('Timestamp')) {
+      parsedTime = (rawTime as dynamic).toDate() as DateTime;
     } else {
       parsedTime = DateTime.now();
     }
 
     return StudentAttendanceEntry(
-      studentId: (map['studentId'] ?? '').toString(),
-      fullName: (map['fullName'] ?? 'Unknown Student').toString(),
-      universityId: (map['universityId'] ?? '-').toString(),
+      studentId:
+      (map['student_id'] ?? map['studentId'] ?? fallbackId).toString(),
+      fullName:
+      (map['full_name'] ?? map['fullName'] ?? 'Unknown Student').toString(),
+      universityId: (map['university_id'] ??
+          map['universityId'] ??
+          map['student_id'] ??
+          '-')
+          .toString(),
       checkInTime: parsedTime,
-      isLate: map['isLate'] == true,
+      isLate: (map['is_late'] ?? map['isLate']) == true,
     );
   }
 }
@@ -111,7 +126,9 @@ class LabReportModel {
     final buffer = StringBuffer();
     // BOM لدعم ترميز UTF-8 بشكل سليم في Excel
     buffer.write('\uFEFF');
-    buffer.writeln('Lab Name,Floor/Room,Date,Enrolled,Checked In,Absent,Attendance %');
+    buffer.writeln(
+      'Lab Name,Floor/Room,Date,Enrolled,Checked In,Absent,Attendance %',
+    );
     buffer.writeln(
       '${_escapeCsv(labName)},${_escapeCsv(floorLabel)},${_escapeCsv(dateLabel)},'
           '$enrolledCount,$checkedInCount,$absentCount,$attendancePercentage%',
@@ -137,16 +154,16 @@ class LabReportModel {
 
   Map<String, dynamic> toMap() {
     return {
-      'reportId': reportId,
-      'labId': labId,
-      'labName': labName,
-      'floorLabel': floorLabel,
-      'dateLabel': dateLabel,
-      'dateKey': dateKey,
-      'enrolledCount': enrolledCount,
-      'checkedInCount': checkedInCount,
-      'firstArrival': firstArrival?.toIso8601String(),
-      'latestArrival': latestArrival?.toIso8601String(),
+      'report_id': reportId,
+      'lab_id': labId,
+      'lab_name': labName,
+      'floor_label': floorLabel,
+      'date_label': dateLabel,
+      'date_key': dateKey,
+      'enrolled_count': enrolledCount,
+      'checked_in_count': checkedInCount,
+      'first_arrival': firstArrival?.toIso8601String(),
+      'latest_arrival': latestArrival?.toIso8601String(),
       'attendees': attendees.map((e) => e.toMap()).toList(),
     };
   }
@@ -161,20 +178,30 @@ class LabReportModel {
     final rawAttendees = (map['attendees'] as List?) ?? const [];
     final parsedAttendees = rawAttendees
         .whereType()
-        .map((m) => StudentAttendanceEntry.fromMap(Map<String, dynamic>.from(m)))
+        .map(
+          (m) => StudentAttendanceEntry.fromFirestoreMap(
+        Map<String, dynamic>.from(m),
+      ),
+    )
         .toList();
 
     return LabReportModel(
-      reportId: (map['reportId'] ?? '').toString(),
-      labId: (map['labId'] ?? '').toString(),
-      labName: (map['labName'] ?? 'Untitled Lab').toString(),
-      floorLabel: (map['floorLabel'] ?? 'Floor 1').toString(),
-      dateLabel: (map['dateLabel'] ?? '').toString(),
-      dateKey: (map['dateKey'] ?? '').toString(),
-      enrolledCount: (map['enrolledCount'] as num?)?.toInt() ?? 0,
-      checkedInCount: (map['checkedInCount'] as num?)?.toInt() ?? 0,
-      firstArrival: parseOptDate(map['firstArrival']),
-      latestArrival: parseOptDate(map['latestArrival']),
+      reportId: (map['report_id'] ?? map['reportId'] ?? '').toString(),
+      labId: (map['lab_id'] ?? map['labId'] ?? '').toString(),
+      labName:
+      (map['lab_name'] ?? map['labName'] ?? 'Untitled Lab').toString(),
+      floorLabel:
+      (map['floor_label'] ?? map['floorLabel'] ?? 'Floor 1').toString(),
+      dateLabel: (map['date_label'] ?? map['dateLabel'] ?? '').toString(),
+      dateKey: (map['date_key'] ?? map['dateKey'] ?? '').toString(),
+      enrolledCount:
+      ((map['enrolled_count'] ?? map['enrolledCount']) as num?)?.toInt() ??
+          0,
+      checkedInCount:
+      ((map['checked_in_count'] ?? map['checkedInCount']) as num?)?.toInt() ??
+          0,
+      firstArrival: parseOptDate(map['first_arrival'] ?? map['firstArrival']),
+      latestArrival: parseOptDate(map['latest_arrival'] ?? map['latestArrival']),
       attendees: parsedAttendees,
     );
   }
