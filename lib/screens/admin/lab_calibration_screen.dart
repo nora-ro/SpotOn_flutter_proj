@@ -475,7 +475,6 @@ class _HomePageState extends State<HomePage> {
       if (label == null) return;
     }
 
-    if (label == null) return;
 
     // نسجلها في الاختبارات لو ما اتسجلتش
     if (!lastLogged) {
