@@ -4,11 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models.dart';
 
 /// ده "باب الداتا بيز". الشاشات بتكلم الواجهة دي بس.
-/// دلوقتي بنستخدم LocalRepository (ملف جوه التطبيق + تخزين على التلفون).
-/// لما الداتا بيز تجهز، بنكتب FirestoreRepository بنفس الدوال
-/// (فيه نموذج جاهز في docs/firestore_repository.dart.example)
-/// ونغيّر سطر واحد في main.dart.
-abstract class AttendanceRepository {
+/// الأساسي: FirestoreRepository (firestore_repository.dart).
+/// LocalRepository (ملف جوه التطبيق + تخزين على التلفون) بيتستخدم كاحتياطي.
+abstract class CheckInRepository {
   /// true لو متوصّل بسيرفر (بيظهر "Synced" في الشاشة).
   bool get isRemote;
 
@@ -17,7 +15,7 @@ abstract class AttendanceRepository {
   Future<List<CheckInRecord>> checkIns({int limit = 100});
 }
 
-class LocalRepository implements AttendanceRepository {
+class LocalRepository implements CheckInRepository {
   static const _key = 'spoton_checkins';
 
   @override
@@ -63,21 +61,10 @@ class LocalRepository implements AttendanceRepository {
   }
 }
 
-/// اسم ورقم الطالب (محليا لحد ما يبقى فيه تسجيل دخول).
+/// بيانات الطالب المسجّل دخوله (بتيجي من حساب Firebase).
 class StudentProfile {
+  final String uid; // Firebase Auth uid
   final String name;
-  final String id;
-  const StudentProfile(this.name, this.id);
-
-  static Future<StudentProfile> load() async {
-    final p = await SharedPreferences.getInstance();
-    return StudentProfile(
-        p.getString('student_name') ?? '', p.getString('student_id') ?? '');
-  }
-
-  Future<void> save() async {
-    final p = await SharedPreferences.getInstance();
-    await p.setString('student_name', name);
-    await p.setString('student_id', id);
-  }
+  final String id; // الرقم الجامعي
+  const StudentProfile({this.uid = '', required this.name, required this.id});
 }

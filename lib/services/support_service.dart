@@ -5,9 +5,10 @@ class SupportService {
   SupportService._();
 
   static final SupportService instance = SupportService._();
-  CollectionReference> get _ticketsRef {
+  CollectionReference<Map<String, dynamic>> get _ticketsRef {
     return FirebaseFirestore.instance.collection('support_tickets');
   }
+
 
 
 

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import '../data/firestore_repository.dart';
 import '../data/repository.dart';
 import '../matcher.dart';
 import '../models.dart';
@@ -32,8 +34,11 @@ class _View {
 }
 
 class HomePage extends StatefulWidget {
-  final AttendanceRepository repo;
-  const HomePage({super.key, required this.repo});
+  final CheckInRepository repo;
+  final StudentProfile profile;
+  final Future<void> Function()? onSignOut;
+  const HomePage(
+      {super.key, required this.repo, required this.profile, this.onSignOut});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -48,7 +53,7 @@ class _HomePageState extends State<HomePage> {
   double progress = 0;
   MatchResult? result;
   List<CheckInRecord> recent = [];
-  StudentProfile profile = const StudentProfile('', '');
+  StudentProfile get profile => widget.profile;
   String? loadError;
 
   @override
@@ -71,7 +76,6 @@ class _HomePageState extends State<HomePage> {
     } catch (e) {
       loadError = 'Could not load lab data: $e';
     }
-    profile = await StudentProfile.load();
     recent = await widget.repo.checkIns(limit: 20);
     if (!mounted) return;
     setState(() => phase = Phase.idle);
@@ -114,18 +118,18 @@ class _HomePageState extends State<HomePage> {
       phase = Phase.done;
     });
 
-    // التسجيل: "متأكد" => Verified، "مش متأكد" => Needs review. برا/مفيش داتا => مفيش تسجيل.
-    if (res.status == MatchStatus.sure || res.status == MatchStatus.unsure) {
+    // التسجيل: بنسجل أقرب معمل دايما. برا المعامل/مفيش داتا => مفيش تسجيل.
+    if (res.status == MatchStatus.sure) {
       final best = res.best!;
       final lab = mt.labByName(best.name);
       final rec = CheckInRecord(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
+        labId: lab?.id ?? '',
         labName: best.name,
         labTitle: lab?.title ?? best.name,
         time: DateTime.now(),
-        status: res.status == MatchStatus.sure
-            ? CheckInRecord.verified
-            : CheckInRecord.review,
+        status: CheckInRecord.verified,
+        confident: res.confident,
         studentId: profile.id,
         studentName: profile.name,
         reading: feat,
@@ -135,9 +139,7 @@ class _HomePageState extends State<HomePage> {
         await widget.repo.saveCheckIn(rec);
         recent = await widget.repo.checkIns(limit: 20);
         if (mounted) setState(() {});
-        _snack(res.status == MatchStatus.sure
-            ? 'Attendance recorded.'
-            : 'Recorded as "Needs review" (not sure about the lab).');
+        _snack('Attendance recorded.');
       } catch (e) {
         _snack('Could not save attendance: $e');
       }
@@ -201,18 +203,6 @@ class _HomePageState extends State<HomePage> {
           subtitle: lab?.subtitle,
           script: 'You are here',
           map: MapState.sure,
-          mapLabel: lab?.mapLabel ?? r.best!.name,
-        );
-      case MatchStatus.unsure:
-        final lab = matcher!.labByName(r.best!.name);
-        return _View(
-          chip: 'Not sure',
-          chipKind: ChipKind.warn,
-          chipIcon: Icons.help_outline,
-          title: lab?.title ?? r.best!.name,
-          subtitle: lab?.subtitle,
-          script: 'Best guess',
-          map: MapState.unsure,
           mapLabel: lab?.mapLabel ?? r.best!.name,
         );
       case MatchStatus.outside:
@@ -283,7 +273,6 @@ class _HomePageState extends State<HomePage> {
     final v = _view();
     final scanning = phase == Phase.scanning;
     final canTap = phase == Phase.idle || phase == Phase.done;
-    final r = result;
     return Container(
       decoration: BoxDecoration(
         color: C.card,
@@ -349,27 +338,6 @@ class _HomePageState extends State<HomePage> {
               Text(v.subtitle!,
                   style: const TextStyle(
                       fontFamily: F.body, fontSize: 19, color: C.brown)),
-            ],
-            if (phase == Phase.done &&
-                r != null &&
-                r.status == MatchStatus.unsure) ...[
-              const SizedBox(height: 14),
-              const Text('Closest labs',
-                  style: TextStyle(
-                      fontFamily: F.body,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 17,
-                      color: C.muted)),
-              const SizedBox(height: 4),
-              for (var i = 0; i < r.ranking.length && i < 3; i++)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    '${i + 1}. ${matcher?.labByName(r.ranking[i].name)?.title ?? r.ranking[i].name}'
-                    '  ·  ${r.ranking[i].score.toStringAsFixed(1)} µT off',
-                    style: const TextStyle(fontFamily: F.body, fontSize: 17, color: C.ink),
-                  ),
-                ),
             ],
             const SizedBox(height: 20),
             _readingBox(),
@@ -493,7 +461,7 @@ class _HomePageState extends State<HomePage> {
 
   // ---------- الهيدر ----------
   Widget _header() {
-    final name = profile.name.isEmpty ? 'Tap to add your name' : profile.name;
+    final name = profile.name.isEmpty ? 'Student' : profile.name;
     final id = profile.id.isEmpty ? '—' : profile.id;
     return Row(children: [
       GestureDetector(
@@ -521,53 +489,42 @@ class _HomePageState extends State<HomePage> {
                   letterSpacing: 1,
                   color: C.ink)),
           const SizedBox(height: 4),
-          GestureDetector(
-            onTap: _editProfile,
-            child: Text('$name · ID $id',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontFamily: F.body, fontSize: 18, color: C.brown)),
-          ),
+          Text('$name · ID $id',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontFamily: F.body, fontSize: 18, color: C.brown)),
         ]),
       ),
       const SizedBox(width: 8),
       widget.repo.isRemote
           ? const StatusChip('Synced', ChipKind.neutral, icon: Icons.cloud_done_outlined)
           : const StatusChip('On device', ChipKind.neutral, icon: Icons.phone_android),
+      if (widget.onSignOut != null)
+        IconButton(
+          tooltip: 'Sign out',
+          onPressed: _confirmSignOut,
+          icon: const Icon(Icons.logout, color: C.brown),
+        ),
     ]);
   }
 
-  Future<void> _editProfile() async {
-    final nameC = TextEditingController(text: profile.name);
-    final idC = TextEditingController(text: profile.id);
+  Future<void> _confirmSignOut() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Student'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(
-              controller: nameC,
-              decoration: const InputDecoration(labelText: 'Name')),
-          TextField(
-              controller: idC,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'ID')),
-        ]),
+        title: const Text('Sign out?'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Cancel')),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Sign out')),
         ],
       ),
     );
-    if (ok == true) {
-      final p = StudentProfile(nameC.text.trim(), idC.text.trim());
-      await p.save();
-      if (mounted) setState(() => profile = p);
-    }
+    if (ok == true) await widget.onSignOut?.call();
   }
 
   void _showInfo() {
@@ -580,14 +537,29 @@ class _HomePageState extends State<HomePage> {
             'Min margin: ${m.minMargin.toStringAsFixed(1)} µT\n'
             'Self-test accuracy: ${(m.selfTestAccuracy * 100).round()}%\n\n'
             'Self-test removes one fingerprint and classifies it with the rest. '
-            'A low value means labs overlap magnetically, so results are often '
-            '"Not sure".';
+            'A low value means labs overlap magnetically, so the closest lab '
+            'may sometimes be a neighbouring one.';
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Matcher info'),
         content: Text(text),
         actions: [
+          // للمطوّر بس (نسخة debug): رفع البصمات من الملف المحلي لـ Firestore مرة واحدة
+          if (kDebugMode)
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                _snack('Uploading fingerprints...');
+                try {
+                  final n = await FirestoreRepository.uploadSeed();
+                  _snack('Uploaded $n labs to Firestore. Restart the app.');
+                } catch (e) {
+                  _snack('Upload failed: $e');
+                }
+              },
+              child: const Text('Upload fingerprints'),
+            ),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))
         ],
       ),

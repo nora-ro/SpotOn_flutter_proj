@@ -5,7 +5,7 @@ import '../theme.dart';
 import '../widgets/widgets.dart';
 
 class JournalPage extends StatelessWidget {
-  final AttendanceRepository repo;
+  final CheckInRepository repo;
   const JournalPage({super.key, required this.repo});
 
   @override

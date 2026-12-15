@@ -26,6 +26,7 @@ class Feat {
 class LabFingerprint {
   static const outsideName = 'برا أي معمل';
 
+  final String id; // document id في Firestore (فاضي لو من الملف المحلي)
   final String name; // الاسم المخزّن (عربي حاليا)
   final String? nameEn;
   final String? wing;
@@ -34,6 +35,7 @@ class LabFingerprint {
   final List<Feat> points;
 
   const LabFingerprint({
+    this.id = '',
     required this.name,
     required this.points,
     this.nameEn,
@@ -61,6 +63,7 @@ class LabFingerprint {
       (room != null && room!.isNotEmpty) ? 'ROOM $room' : title;
 
   factory LabFingerprint.fromJson(Map<String, dynamic> j) => LabFingerprint(
+        id: (j['id'] as String?) ?? '',
         name: j['name'] as String,
         nameEn: j['nameEn'] as String?,
         wing: j['wing'] as String?,
@@ -78,6 +81,7 @@ class CheckInRecord {
   static const review = 'review';
 
   final String id;
+  final String labId; // document id للمعمل في Firestore
   final String labName; // الاسم المخزّن للمعمل
   final String labTitle; // اللي اتعرض للمستخدم
   final DateTime time;
@@ -86,9 +90,11 @@ class CheckInRecord {
   final String studentName;
   final Feat reading;
   final double score; // متوسط الفرق عن أقرب نقط المعمل (µT)
+  final bool confident; // الفرق عن تاني معمل كبير كفاية؟ (للمراجعة بعدين)
 
   const CheckInRecord({
     required this.id,
+    this.labId = '',
     required this.labName,
     required this.labTitle,
     required this.time,
@@ -97,10 +103,12 @@ class CheckInRecord {
     required this.studentName,
     required this.reading,
     required this.score,
+    this.confident = true,
   });
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'labId': labId,
         'labName': labName,
         'labTitle': labTitle,
         'time': time.toIso8601String(),
@@ -109,10 +117,12 @@ class CheckInRecord {
         'studentName': studentName,
         'reading': reading.toJson(),
         'score': score,
+        'confident': confident,
       };
 
   factory CheckInRecord.fromJson(Map<String, dynamic> j) => CheckInRecord(
         id: j['id'] as String,
+        labId: (j['labId'] as String?) ?? '',
         labName: j['labName'] as String,
         labTitle: (j['labTitle'] as String?) ?? (j['labName'] as String),
         time: DateTime.parse(j['time'] as String),
@@ -122,6 +132,7 @@ class CheckInRecord {
         reading:
             Feat.fromJson(Map<String, dynamic>.from(j['reading'] as Map)),
         score: (j['score'] as num).toDouble(),
+        confident: (j['confident'] as bool?) ?? true,
       );
 }
 

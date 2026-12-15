@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'models.dart';
 
-enum MatchStatus { sure, unsure, outside, noData }
+enum MatchStatus { sure, outside, noData }
 
 class ScoreEntry {
   final String name;
@@ -13,7 +13,10 @@ class MatchResult {
   final MatchStatus status;
   final Feat reading;
   final List<ScoreEntry> ranking; // الأقرب أولا
-  const MatchResult(this.status, this.reading, this.ranking);
+  /// true لو الفرق بين أول معمل وتاني كبير كفاية (بيتخزن مع الحضور بس، مش بيتعرض).
+  final bool confident;
+  const MatchResult(this.status, this.reading, this.ranking,
+      {this.confident = false});
 
   ScoreEntry? get best => ranking.isEmpty ? null : ranking.first;
   ScoreEntry? get second => ranking.length > 1 ? ranking[1] : null;
@@ -22,7 +25,7 @@ class MatchResult {
 /// المقارنة المغناطيسية (k-NN):
 /// لكل معمل بناخد متوسط أقرب k نقطة. أقل متوسط = أقرب معمل.
 /// - لو أقرب معمل بعيد أكتر من [maxDist] => برا المعامل.
-/// - لو الفرق بين أول وتاني أقل من [minMargin] => مش متأكد.
+/// - غير كده بنعرض أقرب معمل دايما. [minMargin] بس بيحدد قيمة confident المتخزنة.
 /// فئة "برا أي معمل" بتتجاهل هنا (بصماتها متداخلة مع المعامل في الداتا الحالية).
 class MagneticMatcher {
   final List<LabFingerprint> labs;
@@ -110,9 +113,7 @@ class MagneticMatcher {
     final best = ranking.first.score;
     final second = ranking.length > 1 ? ranking[1].score : null;
     if (best > maxDist) return MatchResult(MatchStatus.outside, q, ranking);
-    if (second != null && second - best < minMargin) {
-      return MatchResult(MatchStatus.unsure, q, ranking);
-    }
-    return MatchResult(MatchStatus.sure, q, ranking);
+    final confident = second == null || second - best >= minMargin;
+    return MatchResult(MatchStatus.sure, q, ranking, confident: confident);
   }
 }
