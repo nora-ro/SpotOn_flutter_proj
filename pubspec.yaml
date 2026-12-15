@@ -67,6 +67,28 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/images/
+    - assets/rooms_seed.json
+
+  fonts:
+    - family: CormorantSC
+      fonts:
+        - asset: assets/fonts/CormorantSC-Regular.ttf
+        - asset: assets/fonts/CormorantSC-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/CormorantSC-Bold.ttf
+          weight: 700
+    - family: Crimson
+      fonts:
+        - asset: assets/fonts/CrimsonText-Regular.ttf
+        - asset: assets/fonts/CrimsonText-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/CrimsonText-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/CrimsonText-Italic.ttf
+          style: italic
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
   #   - images/a_dot_ham.jpeg
 
   # An image asset can refer to one or more resolution-specific "variants", see
