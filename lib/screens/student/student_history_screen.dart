@@ -1,6 +1,6 @@
-// lib/screens/student_history_screen.dart
 import 'package:flutter/material.dart';
 
+import '../../componants/app_bottom_nav.dart';
 import '../../componants/attendance_card.dart';
 import '../../componants/page_header.dart';
 import '../../componants/parchment_background.dart';
@@ -38,51 +38,66 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ParchmentBackground(
-      child: SafeArea(
-        child: FutureBuilder<(List<AttendanceRecord>, int)>(
-          future: _future,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Center(
-                  child: CircularProgressIndicator(color: AppColors.border));
-            }
-            if (snap.hasError) {
-              return Center(
-                child: TextButton(
-                  onPressed: _reload,
-                  child: Text('Could not load history. Tap to retry.',
-                      style: AppText.body),
-                ),
-              );
-            }
-            final (records, total) = snap.data!;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PageHeader(
-                  title: 'Attendance Journal',
-                  subtitle: 'Chronicle of verified lab appearances',
-                  chipLabel: '$total entries',
-                ),
-                Expanded(
-                  child: records.isEmpty
-                      ? Center(child: Text('No entries yet', style: AppText.body))
-                      : ListView.builder(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.pageHorizontal),
-                          itemCount: records.length,
-                          itemBuilder: (_, i) => _TimelineRow(
-                            record: records[i],
-                            isFirst: i == 0,
-                            isLast: i == records.length - 1,
+    return Scaffold(
+      body: ParchmentBackground(
+        child: SafeArea(
+          child: FutureBuilder<(List<AttendanceRecord>, int)>(
+            future: _future,
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return const Center(
+                    child: CircularProgressIndicator(color: AppColors.border));
+              }
+              if (snap.hasError) {
+                return Center(
+                  child: TextButton(
+                    onPressed: _reload,
+                    child: Text('Could not load history. Tap to retry.',
+                        style: AppText.body),
+                  ),
+                );
+              }
+              final (records, total) = snap.data!;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PageHeader(
+                    title: 'Attendance Journal',
+                    subtitle: 'Chronicle of verified lab appearances',
+                    chipLabel: '$total entries',
+                  ),
+                  Expanded(
+                    child: records.isEmpty
+                        ? Center(
+                            child: Text('No entries yet', style: AppText.body))
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.pageHorizontal),
+                            itemCount: records.length,
+                            itemBuilder: (_, i) => _TimelineRow(
+                              record: records[i],
+                              isFirst: i == 0,
+                              isLast: i == records.length - 1,
+                            ),
                           ),
-                        ),
-                ),
-              ],
-            );
-          },
+                  ),
+                ],
+              );
+            },
+          ),
         ),
+      ),
+      bottomNavigationBar: AppBottomNav(
+        currentIndex: 2,
+        onTap: (index) {
+          // Navigation will be connected later.
+        },
+        items: const [
+          NavItem(icon: Icons.home, label: 'Home'),
+          NavItem(icon: Icons.qr_code, label: 'Scan'),
+          NavItem(icon: Icons.history, label: 'History'),
+          NavItem(icon: Icons.person, label: 'Profile'),
+        ],
       ),
     );
   }
@@ -92,8 +107,12 @@ class _TimelineRow extends StatelessWidget {
   final AttendanceRecord record;
   final bool isFirst;
   final bool isLast;
-  const _TimelineRow(
-      {required this.record, required this.isFirst, required this.isLast});
+
+  const _TimelineRow({
+    required this.record,
+    required this.isFirst,
+    required this.isLast,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +127,9 @@ class _TimelineRow extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: CustomPaint(
-                      painter: _DashedLine(hideTop: isFirst, hideBottom: isLast)),
+                    painter: _DashedLine(
+                        hideTop: isFirst, hideBottom: isLast),
+                  ),
                 ),
                 Positioned(
                   top: 20,
@@ -133,6 +154,7 @@ class _TimelineRow extends StatelessWidget {
 class _DashedLine extends CustomPainter {
   final bool hideTop;
   final bool hideBottom;
+
   _DashedLine({required this.hideTop, required this.hideBottom});
 
   @override
