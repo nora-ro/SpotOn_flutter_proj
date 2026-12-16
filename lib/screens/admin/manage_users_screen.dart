@@ -1,6 +1,7 @@
-// lib/screens/manage_users_screen.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
+
+import '../../componants/admin_bottom_nav.dart';
 import '../../componants/page_header.dart';
 import '../../componants/parchment_background.dart';
 import '../../componants/user_tile.dart';
@@ -32,21 +33,32 @@ class _ManageUsersScreenState extends State<ManageUsersScreen> {
   }
 
   Future<void> _load([String query = '']) async {
-    setState(() { _loading = true; _error = null; });
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final users = await widget.repository.getUsers(query: query);
       final count = await widget.repository.getEnrolledCount();
       if (!mounted) return;
-      setState(() { _users = users.cast<AppUser>(); _count = count; _loading = false; });
+      setState(() {
+        _users = users.cast<AppUser>();
+        _count = count;
+        _loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() { _error = 'Could not load users'; _loading = false; });
+      setState(() {
+        _error = 'Could not load users';
+        _loading = false;
+      });
     }
   }
 
   void _onSearch(String q) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () => _load(q));
+    _debounce = Timer(
+        const Duration(milliseconds: 300), () => _load(q));
   }
 
   @override
@@ -57,25 +69,33 @@ class _ManageUsersScreenState extends State<ManageUsersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ParchmentBackground(
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PageHeader(
-              title: 'University Registry',
-              subtitle: 'Scholars, TAs & administrators',
-              chipLabel: '$_count enrolled',
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.pageHorizontal),
-              child: _SearchField(onChanged: _onSearch),
-            ),
-            const SizedBox(height: AppSpacing.sectionGap),
-            Expanded(child: _buildList()),
-          ],
+    return Scaffold(
+      body: ParchmentBackground(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PageHeader(
+                title: 'University Registry',
+                subtitle: 'Scholars, TAs & administrators',
+                chipLabel: '$_count enrolled',
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.pageHorizontal),
+                child: _SearchField(onChanged: _onSearch),
+              ),
+              const SizedBox(height: AppSpacing.sectionGap),
+              Expanded(child: _buildList()),
+            ],
+          ),
         ),
+      ),
+      bottomNavigationBar: AdminBottomNav(
+        currentIndex: 2,
+        onTap: (index) {
+          // Navigation will be connected later.
+        },
       ),
     );
   }
@@ -92,7 +112,8 @@ class _ManageUsersScreenState extends State<ManageUsersScreen> {
       return Center(child: Text('No scholars found', style: AppText.body));
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageHorizontal),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.pageHorizontal),
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.card,
@@ -133,7 +154,8 @@ class _SearchField extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(2),
-            borderSide: const BorderSide(color: AppColors.border, width: 1.5),
+            borderSide: const BorderSide(
+                color: AppColors.border, width: 1.5),
           ),
         ),
       );
