@@ -15,12 +15,16 @@ import 'screens/auth/register_screen.dart';
 import 'services/auth_service.dart';
 import 'features/checkin/student_home.dart';
 
+import 'screens/TA/ta_dashboard_screen.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  }
 
   runApp(const SpotOnApp());
 }
@@ -382,10 +386,8 @@ class _SpotOnAppState extends State<SpotOnApp> {
 
       case AppRoutes.taHome:
         return MaterialPageRoute(
-          builder: (_) => const HomePlaceholder(
-            title: 'TA Dashboard',
-          ),
-        );
+          builder: (_) => const TaDashboardScreen(),
+       );
 
       case AppRoutes.adminHome:
         return MaterialPageRoute(
