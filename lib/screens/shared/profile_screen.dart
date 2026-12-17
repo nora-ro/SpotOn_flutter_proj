@@ -30,7 +30,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final User? _firebaseUser = FirebaseAuth.instance.currentUser;
 
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
+  StreamSubscription<DocumentSnapshot>? _userSub;
   StreamSubscription<QuerySnapshot>? _logsSub;
 
   AppUser? _user;
@@ -54,9 +54,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         .doc(firebaseUser.uid)
         .snapshots()
         .listen(
-      (doc) {
+          (doc) {
         if (!mounted) return;
-        final user = _userFromData(doc.data() ?? <String, dynamic>{}, firebaseUser);
+        final user =
+        _userFromData(doc.data() ?? <String, dynamic>{}, firebaseUser);
 
         _listenToLogs(user);
         setState(() {
@@ -76,8 +77,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _listenToLogs(AppUser user) {
-    final studentId =
-        user.role == UserRole.student ? user.studentId : null;
+    final studentId = user.role == UserRole.student ? user.studentId : null;
 
     if (studentId == null || studentId.isEmpty) {
       _logsSub?.cancel();
@@ -98,7 +98,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         .where('student_id', isEqualTo: studentId)
         .snapshots(includeMetadataChanges: true)
         .listen(
-      (snap) {
+          (snap) {
         if (!mounted) return;
         setState(() => _sync = SyncInfo.fromAttendanceDocs(snap.docs));
       },
@@ -107,6 +107,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
         setState(() => _error = e.toString());
       },
     );
+  }
+
+  void _handleNavTap(AppUser user, int index) {
+    if (widget.onNavTap != null) {
+      widget.onNavTap!(user.role, index);
+      return;
+    }
+
+    final currentIdx = profileTabIndex(user.role);
+    if (index == currentIdx) return;
+
+    switch (user.role) {
+      case UserRole.student:
+        if (index == 0) {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            AppRoutes.studentHome,
+                (route) => false,
+          );
+        }
+        break;
+
+      case UserRole.ta:
+        if (index == 0) {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            AppRoutes.taHome,
+                (route) => false,
+          );
+        } else if (index == 1) {
+          // إذا أضفتِ مساراً للتقارير في AppRoutes يمكنكِ استخدام pushReplacementNamed هنا
+          Navigator.of(context).pop();
+        }
+        break;
+
+      case UserRole.admin:
+        if (index == 0) {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            AppRoutes.adminHome,
+                (route) => false,
+          );
+        }
+        break;
+    }
   }
 
   @override
@@ -136,8 +178,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
 
-    final showSync = user.role == UserRole.student &&
-        (user.studentId ?? '').isNotEmpty;
+    final showSync =
+        user.role == UserRole.student && (user.studentId ?? '').isNotEmpty;
 
     return Scaffold(
       body: Container(
@@ -200,7 +242,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       bottomNavigationBar: RoleBottomNav(
         role: user.role,
         currentIndex: profileTabIndex(user.role),
-        onTap: (index) => widget.onNavTap?.call(user.role, index),
+        onTap: (index) => _handleNavTap(user, index),
       ),
     );
   }
@@ -219,11 +261,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ? email
           : (firebaseUser.email ?? ''),
       role: UserRole.values.firstWhere(
-        (r) => r.name == roleName,
+            (r) => r.name == roleName,
         orElse: () => UserRole.student,
       ),
       status: UserStatus.values.firstWhere(
-        (s) => s.name == statusName,
+            (s) => s.name == statusName,
         orElse: () => UserStatus.active,
       ),
       studentId: (studentId != null && studentId.isNotEmpty) ? studentId : null,
@@ -281,7 +323,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
     Navigator.of(context).pushNamedAndRemoveUntil(
       AppRoutes.login,
-      (route) => false,
+          (route) => false,
     );
   }
 }

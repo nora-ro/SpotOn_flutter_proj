@@ -2,7 +2,8 @@
 import 'dart:ui' show PathMetric;
 
 import 'package:flutter/material.dart';
-
+import 'ta_reports_screen.dart';
+import '../shared/profile_screen.dart';
 class TaDashboardScreen extends StatefulWidget {
   const TaDashboardScreen({super.key});
 
@@ -11,7 +12,7 @@ class TaDashboardScreen extends StatefulWidget {
 }
 
 class _TaDashboardScreenState extends State<TaDashboardScreen> {
-  // ------------------------------------------- Colors 
+  // ------------------------------------------- Colors
   static const Color _bgCenter = Color(0xFFF6E9CC);
   static const Color _bgMid = Color(0xFFD8BC8A);
   static const Color _cardBg = Color(0xFFF6E9CC);
@@ -171,7 +172,7 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        
+
         decoration: const BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(0.0, -0.15),
@@ -299,7 +300,7 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
     );
   }
 
-  
+
   Widget _fieldBox({required Widget child}) {
     return Container(
       height: 42,
@@ -537,16 +538,25 @@ Widget _navItem(
   return Expanded(
     child: InkWell(
       onTap: () {
-        if (index == 0) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: _darkBrown,
-            content: Text(index == 1
-                ? 'Reports screen is not available yet.'
-                : 'Profile screen is not available yet.'),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        if (index == 1) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const TaReportsScreen(),
+            ),
+          );
+          return;
+        }
+
+        if (index == 2) {
+
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const ProfileScreen(),
+            ),
+          );
+        }
       },
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,

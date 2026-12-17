@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../screens/TA/ta_dashboard_screen.dart';
+import '../screens/TA/ta_reports_screen.dart';
+import '../screens/shared/profile_screen.dart';
 
 class TaBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int>? onTap;
 
-  // في حال لم يمرر المستدعي دالة onTap، يمكن تمرير مسارات الشاشات أو التعامل معها لاحقاً
   final VoidCallback? onDashboardTap;
   final VoidCallback? onReportsTap;
   final VoidCallback? onProfileTap;
@@ -18,13 +20,13 @@ class TaBottomNav extends StatelessWidget {
     this.onProfileTap,
   });
 
-  // ألوان متناسقة مع طابع Parchment
+
   static const Color _barBg = Color(0xFFE6CE9C);
   static const Color _activeColor = Color(0xFF4A3021);
   static const Color _inactiveColor = Color(0xFF8C6D46);
   static const Color _borderColor = Color(0xFF9E7F56);
 
-  void _handleTap(int index) {
+  void _handleTap(BuildContext context, int index) {
     if (onTap != null) {
       onTap!(index);
       return;
@@ -32,13 +34,39 @@ class TaBottomNav extends StatelessWidget {
 
     switch (index) {
       case 0:
-        onDashboardTap?.call();
+        if (onDashboardTap != null) {
+          onDashboardTap!();
+          return;
+        }
+        if (currentIndex == 0) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const TaDashboardScreen()),
+        );
         break;
+
       case 1:
-        onReportsTap?.call();
+        if (onReportsTap != null) {
+          onReportsTap!();
+          return;
+        }
+        if (currentIndex == 1) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const TaReportsScreen()),
+        );
         break;
+
       case 2:
-        onProfileTap?.call();
+        if (onProfileTap != null) {
+          onProfileTap!();
+          return;
+        }
+        if (currentIndex == 2) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const ProfileScreen()),
+        );
         break;
     }
   }
@@ -66,7 +94,7 @@ class TaBottomNav extends StatelessWidget {
                 isSelected: currentIndex == 0,
                 activeColor: _activeColor,
                 inactiveColor: _inactiveColor,
-                onTap: () => _handleTap(0),
+                onTap: () => _handleTap(context, 0),
               ),
               _NavItem(
                 label: 'Reports',
@@ -75,7 +103,7 @@ class TaBottomNav extends StatelessWidget {
                 isSelected: currentIndex == 1,
                 activeColor: _activeColor,
                 inactiveColor: _inactiveColor,
-                onTap: () => _handleTap(1),
+                onTap: () => _handleTap(context, 1),
               ),
               _NavItem(
                 label: 'Profile',
@@ -84,7 +112,7 @@ class TaBottomNav extends StatelessWidget {
                 isSelected: currentIndex == 2,
                 activeColor: _activeColor,
                 inactiveColor: _inactiveColor,
-                onTap: () => _handleTap(2),
+                onTap: () => _handleTap(context, 2),
               ),
             ],
           ),

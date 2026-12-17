@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../models/ta_report_model.dart';
 import '../../services/report_service.dart';
-import '../../componants//ta_bottom_nav.dart';
+import '../../componants/ta_bottom_nav.dart';
+import 'ta_dashboard_screen.dart';
+import '../shared/profile_screen.dart';
 
 class TaReportsScreen extends StatefulWidget {
   final int navIndex;
@@ -18,7 +20,7 @@ class TaReportsScreen extends StatefulWidget {
 }
 
 class _TaReportsScreenState extends State<TaReportsScreen> {
-  // ألوان مستخرجة من Figma + لوحة Parchment المتناسقة
+
   static const Color _bgParchment = Color(0xFFE8D2A5);
   static const Color _cardSurface = Color(0xFFF3E2BE);
   static const Color _summaryBoxBg = Color(0xFFDAB878);
@@ -53,6 +55,34 @@ class _TaReportsScreenState extends State<TaReportsScreen> {
       _selectedIndex = 0;
       _isLoading = false;
     });
+  }
+
+  void _handleBottomNavTap(int index) {
+    if (widget.onNavTap != null) {
+      widget.onNavTap!(index);
+      return;
+    }
+
+    if (index == 1) return;
+
+    if (index == 0) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const TaDashboardScreen(),
+        ),
+      );
+      return;
+    }
+
+    if (index == 2) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const ProfileScreen(),
+        ),
+      );
+    }
   }
 
   Future<void> _handleExport(LabReportModel report) async {
@@ -133,7 +163,7 @@ class _TaReportsScreenState extends State<TaReportsScreen> {
       ),
       bottomNavigationBar: TaBottomNav(
         currentIndex: widget.navIndex,
-        onTap: widget.onNavTap,
+        onTap: _handleBottomNavTap,
       ),
     );
   }
@@ -222,7 +252,7 @@ class _TaReportsScreenState extends State<TaReportsScreen> {
     );
   }
 
-  // مطابق لقياس Header: Horizontal, space-between, Border bottom 1px (#A8894F), Padding bottom 8px
+  //header
   Widget _buildCardHeader(LabReportModel report) {
     return Container(
       padding: const EdgeInsets.only(bottom: 8),
