@@ -1,14 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'app_colors.dart';
-import 'models.dart';
-import 'widgets.dart';
+
+import '../../componants/widgets.dart';
+import '../../core/app_colors.dart';
+import '../../core/app_routes.dart';
+import '../../models/user_model.dart';
+import '../../services/auth_service.dart';
+import 'contact_support_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback? onContactSupport;
   final VoidCallback? onSignOut;
-  final ValueChanged<int>? onNavTap;
+  final void Function(UserRole role, int index)? onNavTap;
 
   const ProfileScreen({
     super.key,
@@ -71,11 +75,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           );
         }
 
-        final user = AppUser.fromFirestore(
+        final user = _userFromData(
           snapshot.data!.data() ?? <String, dynamic>{},
-          fallbackId: _firebaseUser!.uid,
-          fallbackEmail: _firebaseUser.email ?? '',
+          _firebaseUser!,
         );
+        final studentId = user.studentId;
 
         return Scaffold(
           body: Container(
@@ -114,9 +118,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   IdentityCard(user: user),
                   const SizedBox(height: 12),
 
-                  if (user.role == UserRole.student) ...[
+                  if (user.role == UserRole.student &&
+                      studentId != null &&
+                      studentId.isNotEmpty) ...[
                     StreamBuilder<QuerySnapshot>(
-                      stream: _logsStreamFor(user.id),
+                      stream: _logsStreamFor(studentId),
                       builder: (context, logsSnapshot) {
                         final docs = logsSnapshot.data?.docs ?? const [];
                         return SyncStatusCard(
@@ -127,7 +133,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 12),
                   ],
 
-                  ContactSupportTile(onTap: widget.onContactSupport ?? () {}),
+                  ContactSupportTile(onTap: () => _openContactSupport(user)),
                   const SizedBox(height: 14),
                   SignOutButton(onPressed: _confirmSignOut),
                 ],
@@ -137,10 +143,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
           bottomNavigationBar: RoleBottomNav(
             role: user.role,
             currentIndex: profileTabIndex(user.role),
-            onTap: widget.onNavTap,
+            onTap: (index) => widget.onNavTap?.call(user.role, index),
           ),
         );
       },
+    );
+  }
+
+  AppUser _userFromData(Map<String, dynamic> data, User firebaseUser) {
+    final roleName = (data['role'] as String?)?.toLowerCase().trim();
+    final statusName = (data['status'] as String?)?.toLowerCase().trim();
+    final name = (data['name'] as String?)?.trim();
+    final email = (data['email'] as String?)?.trim();
+    final studentId = (data['studentId'] as String?)?.trim();
+
+    return AppUser(
+      id: firebaseUser.uid,
+      name: (name != null && name.isNotEmpty) ? name : 'User',
+      email: (email != null && email.isNotEmpty)
+          ? email
+          : (firebaseUser.email ?? ''),
+      role: UserRole.values.firstWhere(
+        (r) => r.name == roleName,
+        orElse: () => UserRole.student,
+      ),
+      status: UserStatus.values.firstWhere(
+        (s) => s.name == statusName,
+        orElse: () => UserStatus.active,
+      ),
+      studentId: (studentId != null && studentId.isNotEmpty) ? studentId : null,
+    );
+  }
+
+  void _openContactSupport(AppUser user) {
+    final custom = widget.onContactSupport;
+    if (custom != null) {
+      custom();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ContactSupportScreen(
+          senderId: user.id,
+          senderName: user.name,
+          senderRole: user.role.name,
+        ),
+      ),
     );
   }
 
@@ -168,8 +216,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (ok != true) return;
 
-    await FirebaseAuth.instance.signOut();
+    await AuthService.instance.signOut();
     if (!mounted) return;
-    widget.onSignOut?.call();
+
+    final custom = widget.onSignOut;
+    if (custom != null) {
+      custom();
+      return;
+    }
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      AppRoutes.login,
+      (route) => false,
+    );
   }
 }
