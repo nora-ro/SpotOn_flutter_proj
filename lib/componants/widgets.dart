@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'app_colors.dart';
-import 'models.dart';
+
+import '../core/app_colors.dart';
+import '../models/user_model.dart';
 
 class ParchmentCard extends StatelessWidget {
   final Widget child;
@@ -29,13 +30,13 @@ class ParchmentCard extends StatelessWidget {
   }
 }
 
-class StatusBadge extends StatelessWidget {
+class ProfileBadge extends StatelessWidget {
   final String text;
   final Color bg;
   final Color fg;
   final bool dashed;
 
-  const StatusBadge({
+  const ProfileBadge({
     super.key,
     required this.text,
     required this.bg,
@@ -60,36 +61,7 @@ class StatusBadge extends StatelessWidget {
   }
 }
 
-const Map<UserRole, List<String>> kTabRoutes = {
-  UserRole.student: ['/student-home', '/student-history', '/profile'],
-  UserRole.ta: ['/ta-dashboard', '/ta-reports', '/profile'],
-  UserRole.admin: [
-    '/admin-dashboard',
-    '/admin-calibration',
-    '/admin-users',
-    '/profile',
-  ],
-};
-
-const Map<UserRole, List<String>> kTabLabels = {
-  UserRole.student: ['Home', 'History', 'Profile'],
-  UserRole.ta: ['Dashboard', 'Reports', 'Profile'],
-  UserRole.admin: ['Dashboard', 'Calibration', 'Users', 'Profile'],
-};
-
-int profileTabIndex(UserRole role) => kTabRoutes[role]!.length - 1;
-
-int tabIndexOf(UserRole role, String route) {
-  final i = kTabRoutes[role]!.indexOf(route);
-  return i < 0 ? 0 : i;
-}
-
-void goToTab(BuildContext context, UserRole role, int index) {
-  Navigator.of(context).pushReplacementNamed(
-    kTabRoutes[role]![index],
-    arguments: role,
-  );
-}
+int profileTabIndex(UserRole role) => role == UserRole.admin ? 3 : 2;
 
 class RoleBottomNav extends StatelessWidget {
   final UserRole role;
@@ -103,36 +75,30 @@ class RoleBottomNav extends StatelessWidget {
     this.onTap,
   });
 
-  static const Map<String, IconData> _icons = {
-    'Home': Icons.explore_outlined,
-    'History': Icons.menu_book_outlined,
-    'Dashboard': Icons.dashboard_outlined,
-    'Reports': Icons.description_outlined,
-    'Calibration': Icons.sensors,
-    'Users': Icons.people_outline,
-    'Profile': Icons.badge_outlined,
-  };
-
   List<BottomNavigationBarItem> get _items {
-    return [
-      for (final label in kTabLabels[role]!)
-        BottomNavigationBarItem(
-          icon: Icon(
-            (role == UserRole.admin && label == 'Dashboard')
-                ? Icons.map_outlined
-                : _icons[label],
-          ),
-          label: label,
-        ),
-    ];
-  }
+    BottomNavigationBarItem item(IconData i, String l) =>
+        BottomNavigationBarItem(icon: Icon(i), label: l);
 
-  void _handleTap(BuildContext context, int index) {
-    if (index == currentIndex) return;
-    if (onTap != null) {
-      onTap!(index);
-    } else {
-      goToTab(context, role, index);
+    switch (role) {
+      case UserRole.student:
+        return [
+          item(Icons.explore_outlined, 'Home'),
+          item(Icons.menu_book_outlined, 'History'),
+          item(Icons.badge_outlined, 'Profile'),
+        ];
+      case UserRole.ta:
+        return [
+          item(Icons.dashboard_outlined, 'Dashboard'),
+          item(Icons.description_outlined, 'Reports'),
+          item(Icons.badge_outlined, 'Profile'),
+        ];
+      case UserRole.admin:
+        return [
+          item(Icons.map_outlined, 'Dashboard'),
+          item(Icons.sensors, 'Calibration'),
+          item(Icons.people_outline, 'Users'),
+          item(Icons.badge_outlined, 'Profile'),
+        ];
     }
   }
 
@@ -152,7 +118,10 @@ class RoleBottomNav extends StatelessWidget {
         selectedFontSize: 11,
         unselectedFontSize: 11,
         items: items,
-        onTap: (i) => _handleTap(context, i),
+        onTap: (i) {
+          if (i == currentIndex) return;
+          onTap?.call(i);
+        },
       ),
     );
   }
@@ -164,6 +133,8 @@ class IdentityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final studentId = user.studentId ?? '';
+
     return ParchmentCard(
       borderWidth: 1.5,
       child: Row(
@@ -198,7 +169,7 @@ class IdentityCard extends StatelessWidget {
                         color: AppColors.ink,
                       ),
                     ),
-                    StatusBadge(
+                    ProfileBadge(
                       text: user.roleLabel,
                       bg: AppColors.ink,
                       fg: AppColors.card,
@@ -207,9 +178,9 @@ class IdentityCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(user.email, style: const TextStyle(fontSize: 12)),
-                if (user.id.isNotEmpty)
+                if (studentId.isNotEmpty)
                   Text(
-                    'ID ${user.id}',
+                    'ID $studentId',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -269,7 +240,7 @@ class SyncStatusCard extends StatelessWidget {
                   ),
                 ),
               ),
-              StatusBadge(
+              ProfileBadge(
                 text: synced ? 'Synced' : 'Pending',
                 bg: synced ? AppColors.syncedBg : AppColors.pendingBg,
                 fg: synced ? AppColors.syncedFg : AppColors.pendingFg,
