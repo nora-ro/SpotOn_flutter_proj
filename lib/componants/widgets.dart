@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'app_colors.dart';
-import 'models.dart';
+import '../core/app_colors.dart';
+import '../models/models.dart';
 
 class ParchmentCard extends StatelessWidget {
   final Widget child;

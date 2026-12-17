@@ -1,9 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'app_colors.dart';
-import 'models.dart';
-import 'widgets.dart';
+import '../../core/app_colors.dart';
+import '../../models/models.dart';
+import '../../componants/widgets.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback? onContactSupport;
@@ -24,13 +24,13 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final User? _firebaseUser = FirebaseAuth.instance.currentUser;
 
-  late final Stream<DocumentSnapshot>>? _userStream =
-      _firebaseUser == null
-          ? null
-          : FirebaseFirestore.instance
-              .collection('users')
-              .doc(_firebaseUser.uid)
-              .snapshots();
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>>? _userStream =
+    _firebaseUser == null
+        ? null
+        : FirebaseFirestore.instance
+            .collection('users')
+            .doc(_firebaseUser.uid)
+            .snapshots();
 
   String? _logsFor;
   Stream<QuerySnapshot>? _logsStream;
@@ -55,7 +55,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
 
-    return StreamBuilder<DocumentSnapshot>>(
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {

@@ -23,6 +23,24 @@ class ReportService {
   static final ReportService instance = ReportService._();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+   /// جلب  المعامل من Firestore
+  Future<List<String>> fetchLabs() async {
+  final snapshot = await _firestore.collection('labs').get();
+
+  final labNames = snapshot.docs.map((doc) {
+    final data = doc.data();
+
+    final name = (data['lab_name'] ?? data['labName'] ?? '')
+        .toString()
+        .trim();
+
+    return name.isNotEmpty ? name : doc.id;
+  }).toSet().toList();
+
+  labNames.sort();
+
+  return labNames;
+}
 
   /// جلب تقارير المعامل من Firestore (labs + attendance_logs)
   Future<List<LabReportModel>> fetchReports({String? labId}) async {
