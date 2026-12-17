@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -28,125 +30,178 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final User? _firebaseUser = FirebaseAuth.instance.currentUser;
 
-  late final Stream<DocumentSnapshot>>? _userStream =
-      _firebaseUser == null
-          ? null
-          : FirebaseFirestore.instance
-              .collection('users')
-              .doc(_firebaseUser.uid)
-              .snapshots();
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
+  StreamSubscription<QuerySnapshot>? _logsSub;
 
+  AppUser? _user;
+  SyncInfo? _sync;
+  String? _error;
+  bool _loading = true;
   String? _logsFor;
-  Stream<QuerySnapshot>? _logsStream;
 
-  Stream<QuerySnapshot> _logsStreamFor(String studentId) {
-    if (_logsFor != studentId) {
-      _logsFor = studentId;
-      _logsStream = FirebaseFirestore.instance
-          .collection('attendance_logs')
-          .where('student_id', isEqualTo: studentId)
-          .snapshots(includeMetadataChanges: true);
+  @override
+  void initState() {
+    super.initState();
+
+    final firebaseUser = _firebaseUser;
+    if (firebaseUser == null) {
+      _loading = false;
+      return;
     }
-    return _logsStream!;
+
+    _userSub = FirebaseFirestore.instance
+        .collection('users')
+        .doc(firebaseUser.uid)
+        .snapshots()
+        .listen(
+      (doc) {
+        if (!mounted) return;
+        final user = _userFromData(doc.data() ?? <String, dynamic>{}, firebaseUser);
+
+        _listenToLogs(user);
+        setState(() {
+          _user = user;
+          _loading = false;
+          _error = null;
+        });
+      },
+      onError: (Object e) {
+        if (!mounted) return;
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      },
+    );
+  }
+
+  void _listenToLogs(AppUser user) {
+    final studentId =
+        user.role == UserRole.student ? user.studentId : null;
+
+    if (studentId == null || studentId.isEmpty) {
+      _logsSub?.cancel();
+      _logsSub = null;
+      _logsFor = null;
+      _sync = null;
+      return;
+    }
+
+    if (_logsFor == studentId) return;
+
+    _logsSub?.cancel();
+    _logsFor = studentId;
+    _sync = null;
+
+    _logsSub = FirebaseFirestore.instance
+        .collection('attendance_logs')
+        .where('student_id', isEqualTo: studentId)
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+      (snap) {
+        if (!mounted) return;
+        setState(() => _sync = SyncInfo.fromAttendanceDocs(snap.docs));
+      },
+      onError: (Object e) {
+        if (!mounted) return;
+        setState(() => _error = e.toString());
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _userSub?.cancel();
+    _logsSub?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final stream = _userStream;
-    if (stream == null) {
+    if (_firebaseUser == null) {
       return const Scaffold(
         body: Center(child: Text('No signed-in user found.')),
       );
     }
+    if (_error != null) {
+      return Scaffold(
+        body: Center(child: Text('Error loading profile: $_error')),
+      );
+    }
 
-    return StreamBuilder<DocumentSnapshot>>(
-      stream: stream,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Scaffold(
-            body: Center(
-              child: Text('Error loading profile: ${snapshot.error}'),
-            ),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
+    final user = _user;
+    if (_loading || user == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
 
-        final user = _userFromData(
-          snapshot.data!.data() ?? <String, dynamic>{},
-          _firebaseUser!,
-        );
-        final studentId = user.studentId;
+    final showSync = user.role == UserRole.student &&
+        (user.studentId ?? '').isNotEmpty;
 
-        return Scaffold(
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [AppColors.bgTop, AppColors.bgBottom],
-              ),
-            ),
-            child: SafeArea(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-                children: [
-                  const Text(
-                    'PERSONAL REGISTRY',
-                    style: TextStyle(
-                      fontFamily: 'serif',
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'Identity card & offline ledger status',
-                    style: TextStyle(
-                      fontFamily: 'serif',
-                      fontSize: 12,
-                      fontStyle: FontStyle.italic,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  IdentityCard(user: user),
-                  const SizedBox(height: 12),
-
-                  if (user.role == UserRole.student &&
-                      studentId != null &&
-                      studentId.isNotEmpty) ...[
-                    StreamBuilder<QuerySnapshot>(
-                      stream: _logsStreamFor(studentId),
-                      builder: (context, logsSnapshot) {
-                        final docs = logsSnapshot.data?.docs ?? const [];
-                        return SyncStatusCard(
-                          sync: SyncInfo.fromAttendanceDocs(docs),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-
-                  ContactSupportTile(onTap: () => _openContactSupport(user)),
-                  const SizedBox(height: 14),
-                  SignOutButton(onPressed: _confirmSignOut),
-                ],
-              ),
-            ),
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColors.bgTop, AppColors.bgBottom],
           ),
-          bottomNavigationBar: RoleBottomNav(
-            role: user.role,
-            currentIndex: profileTabIndex(user.role),
-            onTap: (index) => widget.onNavTap?.call(user.role, index),
+        ),
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+            children: [
+              const Text(
+                'PERSONAL REGISTRY',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Identity card & offline ledger status',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 16),
+              IdentityCard(user: user),
+              const SizedBox(height: 12),
+              if (showSync) ...[
+                if (_sync == null)
+                  const ParchmentCard(
+                    child: Center(
+                      child: SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  )
+                else
+                  SyncStatusCard(sync: _sync!),
+                const SizedBox(height: 12),
+              ],
+              ContactSupportTile(onTap: () => _openContactSupport(user)),
+              const SizedBox(height: 14),
+              SignOutButton(onPressed: _confirmSignOut),
+            ],
           ),
-        );
-      },
+        ),
+      ),
+      bottomNavigationBar: RoleBottomNav(
+        role: user.role,
+        currentIndex: profileTabIndex(user.role),
+        onTap: (index) => widget.onNavTap?.call(user.role, index),
+      ),
     );
   }
 
