@@ -1,6 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
-import '../data/firestore_repository.dart';
 import '../data/repository.dart';
 import '../matcher.dart';
 import '../models.dart';
@@ -545,21 +543,6 @@ class _HomePageState extends State<HomePage> {
         title: const Text('Matcher info'),
         content: Text(text),
         actions: [
-          // للمطوّر بس (نسخة debug): رفع البصمات من الملف المحلي لـ Firestore مرة واحدة
-          if (kDebugMode)
-            TextButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                _snack('Uploading fingerprints...');
-                try {
-                  final n = await FirestoreRepository.uploadSeed();
-                  _snack('Uploaded $n labs to Firestore. Restart the app.');
-                } catch (e) {
-                  _snack('Upload failed: $e');
-                }
-              },
-              child: const Text('Upload fingerprints'),
-            ),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))
         ],
       ),

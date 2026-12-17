@@ -2,15 +2,13 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models.dart';
 import 'repository.dart';
+import 'rtdb_fingerprints.dart';
 
-/// الربط مع Firebase Firestore.
+/// الربط مع Firebase.
 ///
-/// الـ collections:
-///  - labs/{labId}              : lab_name, fingerprints:[{m,v,h,n,sd}], (+ حقول التيم floor_label, enrolled_count)
-///  - config/outside_fingerprint: points:[{m,v,h,n,sd}]  (قراءات "برا أي معمل")
-///  - attendance_logs/{autoId}  : سجل حضور لكل Check In (نفس شكل ReportService + قراءة المغناطيس)
-///
-/// لو Firestore فاضي أو مفيش نت أول مرة، بنرجع للملف المحلي assets/rooms_seed.json.
+/// - البصمات: من Realtime Database (rtdb_fingerprints.dart)، وبعدها آخر نسخة متخزنة،
+///   وبعدها `labs` في Firestore (لو فيها fingerprints)، وبعدها الملف المحلي.
+/// - سجلات الحضور: Firestore collection `attendance_logs`.
 class FirestoreRepository implements CheckInRepository {
   final StudentProfile student;
   final LocalRepository _fallback = LocalRepository();
@@ -31,6 +29,11 @@ class FirestoreRepository implements CheckInRepository {
   // ---------- البصمات ----------
   @override
   Future<List<LabFingerprint>> loadLabs() async {
+    final rt = await RtdbFingerprints.load();
+    if (rt != null) {
+      _usedRemote = true;
+      return rt;
+    }
     try {
       final snap = await _db
           .collection(_labsCol)
@@ -52,7 +55,7 @@ class FirestoreRepository implements CheckInRepository {
           points: _points(raw),
         ));
       }
-      if (labs.isEmpty) return _fallback.loadLabs();
+      if (labs.isEmpty) return await _fallback.loadLabs();
 
       // بصمات "برا أي معمل"
       try {
@@ -69,7 +72,7 @@ class FirestoreRepository implements CheckInRepository {
       _usedRemote = true;
       return labs;
     } catch (_) {
-      return _fallback.loadLabs();
+      return await _fallback.loadLabs();
     }
   }
 
@@ -89,7 +92,7 @@ class FirestoreRepository implements CheckInRepository {
       'lab_name': r.labName,
       'date_key': dateKey,
       'check_in_time': Timestamp.fromDate(t),
-      'student_id': student.uid.isNotEmpty ? student.uid : student.id,
+      'student_id': student.id.isNotEmpty ? student.id : student.uid,
       'full_name': student.name,
       'university_id': student.id,
       'is_late': false,
@@ -148,37 +151,5 @@ class FirestoreRepository implements CheckInRepository {
     } catch (_) {
       return _fallback.checkIns(limit: limit);
     }
-  }
-
-  // ---------- رفع البصمات (مرة واحدة، للمطوّر/الأدمن) ----------
-  /// بيرفع assets/rooms_seed.json على Firestore.
-  /// بيحدّث labs اللي ليها نفس lab_name، ولو مش موجودة بيعمل lab_XX جديد.
-  /// مش بيمسح أي حقل تاني (merge).
-  static Future<int> uploadSeed() async {
-    final db = FirebaseFirestore.instance;
-    final seed = await LocalRepository().loadLabs();
-    final existing = await db.collection(_labsCol).get();
-    final byName = <String, String>{};
-    for (final d in existing.docs) {
-      final n = (d.data()['lab_name'] ?? d.data()['labName'])?.toString();
-      if (n != null) byName[n] = d.id;
-    }
-    var next = existing.docs.length + 1;
-    var count = 0;
-    for (final lab in seed) {
-      final pts = lab.points.map((p) => p.toJson()).toList();
-      if (lab.isOutside) {
-        await db.doc(_outsideDoc).set({'points': pts});
-        continue;
-      }
-      final id = byName[lab.name] ?? 'lab_${(next++).toString().padLeft(2, '0')}';
-      await db.collection(_labsCol).doc(id).set({
-        'lab_name': lab.name,
-        'fingerprints': pts,
-        'fingerprints_updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      count++;
-    }
-    return count;
   }
 }
