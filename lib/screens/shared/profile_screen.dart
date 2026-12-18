@@ -10,6 +10,7 @@ import '../../core/app_routes.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 import 'contact_support_screen.dart';
+import '../admin/admin_nav.dart';
 
 import '../student/student_history_screen.dart';
 import '../../services/firestore_attendance_repository.dart';
@@ -150,12 +151,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         break;
 
       case UserRole.admin:
-        if (index == 0) {
-          Navigator.of(context).pushNamedAndRemoveUntil(
-            AppRoutes.adminHome,
-                (route) => false,
-          );
-        }
+        adminNavigate(context, -1, index);
         break;
     }
   }
