@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
+
 import '../../componants/admin_bottom_nav.dart';
 import '../../componants/dashed_border.dart';
 import '../../models/admin_lab_model.dart';
+import '../../models/user_model.dart';
 import '../../services/admin_lab_service.dart';
+import '../../services/auth_service.dart';
+import '../../services/firestore_user_repository.dart';
+import 'manage_users_screen.dart';
 
 /// Campus Atlas — لوحة تحكم الأدمن: خريطة المعامل المعايَرة + كارت لكل معمل.
 class AdminDashboardScreen extends StatefulWidget {
-  final String adminName;
-  final String adminTitle;
+  /// اختياريين: لو اتبعتوا (مثلاً في الـ preview) بيتستخدموا،
+  /// غير كده الاسم بيتجاب من Firestore للأدمن اللي عامل login.
+  final String? adminName;
+  final String? adminTitle;
   final int navIndex;
   final ValueChanged<int>? onNavTap;
   final VoidCallback? onCalibrateTap;
@@ -15,8 +22,8 @@ class AdminDashboardScreen extends StatefulWidget {
 
   const AdminDashboardScreen({
     super.key,
-    this.adminName = 'Dr. Salma Hassan',
-    this.adminTitle = 'Chief Cartographer',
+    this.adminName,
+    this.adminTitle,
     this.navIndex = 0,
     this.onNavTap,
     this.onCalibrateTap,
@@ -46,10 +53,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   List<AdminLabModel> _labs = [];
   bool _isLoading = true;
 
+  // بيانات الأدمن الحقيقية من Firestore (collection: users)
+  AppUser? _admin;
+
+  String get _adminName => widget.adminName ?? _admin?.name ?? 'Admin';
+  String get _adminTitle => widget.adminTitle ?? _admin?.roleLabel ?? 'Admin';
+
   @override
   void initState() {
     super.initState();
+    _loadAdmin();
     _loadLabs();
+  }
+
+  Future<void> _loadAdmin() async {
+    try {
+      final user = await AuthService.instance.getCurrentUser();
+      if (!mounted) return;
+      setState(() => _admin = user);
+    } catch (_) {
+      // لو Firebase مش متهيّأ (preview) أو في error، بنكمّل بالقيم الافتراضية.
+    }
   }
 
   Future<void> _loadLabs() async {
@@ -102,9 +126,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
       bottomNavigationBar: AdminBottomNav(
         currentIndex: widget.navIndex,
-        onTap: widget.onNavTap,
+        onTap: _handleNavTap,
       ),
     );
+  }
+
+  /// لو في onNavTap من بره (زي preview) بنناديه، وإلا بنفتح Users بالـ Firestore.
+  void _handleNavTap(int index) {
+    if (widget.onNavTap != null) {
+      widget.onNavTap!(index);
+      return;
+    }
+    if (index == 2) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              ManageUsersScreen(repository: FirestoreUserRepository()),
+        ),
+      );
+    }
   }
 
   // ---------------- Header ----------------
@@ -129,7 +169,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
               const SizedBox(height: 3),
               Text(
-                '${widget.adminName} · ${widget.adminTitle}',
+                '$_adminName · $_adminTitle',
                 style: const TextStyle(
                   fontFamily: 'Georgia',
                   fontStyle: FontStyle.italic,
@@ -182,7 +222,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         border: Border.all(color: _inkDark, width: 2),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x263A2416), offset: Offset(0, 3), blurRadius: 6),
+            color: Color(0x263A2416),
+            offset: Offset(0, 3),
+            blurRadius: 6,
+          ),
         ],
       ),
       child: Column(
@@ -252,7 +295,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         border: Border.all(color: _cardBorder, width: 1.5),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x263A2416), offset: Offset(0, 3), blurRadius: 6),
+            color: Color(0x263A2416),
+            offset: Offset(0, 3),
+            blurRadius: 6,
+          ),
         ],
       ),
       child: Column(
@@ -302,9 +348,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
             child: Row(
               children: [
-                Expanded(child: _StatCell(label: 'avgM', value: lab.avgM)),
-                Expanded(child: _StatCell(label: 'avgV', value: lab.avgV)),
-                Expanded(child: _StatCell(label: 'avgH', value: lab.avgH)),
+                Expanded(
+                  child: _StatCell(label: 'avgM', value: lab.avgM),
+                ),
+                Expanded(
+                  child: _StatCell(label: 'avgV', value: lab.avgV),
+                ),
+                Expanded(
+                  child: _StatCell(label: 'avgH', value: lab.avgH),
+                ),
               ],
             ),
           ),
