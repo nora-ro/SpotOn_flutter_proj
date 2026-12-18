@@ -7,6 +7,8 @@ import '../../models/user_model.dart';
 import '../../services/admin_lab_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_user_repository.dart';
+import '../shared/profile_screen.dart';
+import 'lab_calibration_screen.dart' as calibration;
 import 'manage_users_screen.dart';
 
 /// Campus Atlas — لوحة تحكم الأدمن: خريطة المعامل المعايَرة + كارت لكل معمل.
@@ -131,20 +133,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  /// لو في onNavTap من بره (زي preview) بنناديه، وإلا بنفتح Users بالـ Firestore.
+  /// لو في onNavTap من بره (زي preview) بنناديه، وإلا بنفتح الشاشة المناسبة.
   void _handleNavTap(int index) {
     if (widget.onNavTap != null) {
       widget.onNavTap!(index);
       return;
     }
-    if (index == 2) {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) =>
-              ManageUsersScreen(repository: FirestoreUserRepository()),
-        ),
-      );
+    switch (index) {
+      case 1:
+        _openCalibration();
+        break;
+      case 2:
+        _push(ManageUsersScreen(repository: FirestoreUserRepository()));
+        break;
+      case 3:
+        _push(const ProfileScreen());
+        break;
     }
+  }
+
+  void _openCalibration() => _push(const calibration.HomePage());
+
+  void _push(Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
   }
 
   // ---------------- Header ----------------
@@ -186,7 +197,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           borderRadius: BorderRadius.circular(4),
           child: InkWell(
             borderRadius: BorderRadius.circular(4),
-            onTap: widget.onCalibrateTap,
+            onTap: widget.onCalibrateTap ?? _openCalibration,
             child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
@@ -365,7 +376,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: InkWell(
-                onTap: () => widget.onRecalibrateTap?.call(lab),
+                onTap: () {
+                  if (widget.onRecalibrateTap != null) {
+                    widget.onRecalibrateTap!(lab);
+                  } else {
+                    _openCalibration();
+                  }
+                },
                 child: const Padding(
                   padding: EdgeInsets.symmetric(vertical: 2, horizontal: 2),
                   child: Text(
