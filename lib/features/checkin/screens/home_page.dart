@@ -8,6 +8,10 @@ import '../widgets/widgets.dart';
 import '../../../core/app_colors.dart';
 import '../../../screens/student/student_history_screen.dart';
 import '../../../services/firestore_attendance_repository.dart';
+import '../../../componants/widgets.dart' show RoleBottomNav;
+import '../../../models/user_model.dart' show UserRole;
+import '../../../screens/shared/profile_screen.dart';
+
 enum Phase { loading, idle, scanning, done }
 
 class _View {
@@ -421,21 +425,20 @@ class _HomePageState extends State<HomePage> {
       ]),
     );
   }
+  void _onNav(int i) {
+    if (i == 1) {
+      _openJournal();
+    } else if (i == 2) {
+      Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
+    }
+  }
   // الجورنال: شاشة التيم بتقرا من attendance_logs
   void _openJournal() {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => Scaffold(
-        backgroundColor: AppColors.parchment,
-        appBar: AppBar(
-          backgroundColor: AppColors.parchment,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          foregroundColor: C.ink,
-        ),
-        body: StudentHistoryScreen(
-          repository: FirestoreAttendanceRepository(
-              uid: profile.uid.isEmpty ? null : profile.uid),
-        ),
+      builder: (_) => StudentHistoryScreen(
+        repository: FirestoreAttendanceRepository(
+            uid: profile.uid.isEmpty ? null : profile.uid),
       ),
     ));
   }
@@ -589,6 +592,12 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
+
+      ),
+      bottomNavigationBar: RoleBottomNav(
+        role: UserRole.student,
+        currentIndex: 0,
+        onTap: _onNav,
       ),
     );
   }

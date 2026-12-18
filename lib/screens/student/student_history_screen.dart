@@ -10,6 +10,10 @@ import '../../core/app_spacing.dart';
 import '../../core/app_text.dart';
 import '../../models/attendance_record.dart';
 import '../../services/attendance_repository.dart';
+import '../../componants/widgets.dart' show RoleBottomNav;
+import '../../core/app_routes.dart';
+import '../../models/user_model.dart' show UserRole;
+import '../shared/profile_screen.dart';
 
 class StudentHistoryScreen extends StatefulWidget {
   final AttendanceRepository repository;
@@ -87,18 +91,19 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: 2,
-        onTap: (index) {
-          // Navigation will be connected later.
-        },
-        items: const [
-          NavItem(icon: Icons.home, label: 'Home'),
-          NavItem(icon: Icons.qr_code, label: 'Scan'),
-          NavItem(icon: Icons.history, label: 'History'),
-          NavItem(icon: Icons.person, label: 'Profile'),
-        ],
-      ),
+      bottomNavigationBar: RoleBottomNav(
+      role: UserRole.student,
+      currentIndex: 1,
+      onTap: (i) {
+        if (i == 0) {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+              AppRoutes.studentHome, (route) => false);
+        } else if (i == 2) {
+          Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
+        }
+      },
+    ),
     );
   }
 }

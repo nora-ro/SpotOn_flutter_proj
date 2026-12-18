@@ -11,6 +11,9 @@ import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 import 'contact_support_screen.dart';
 
+import '../student/student_history_screen.dart';
+import '../../services/firestore_attendance_repository.dart';
+
 class ProfileScreen extends StatefulWidget {
   final VoidCallback? onContactSupport;
   final VoidCallback? onSignOut;
@@ -125,6 +128,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             AppRoutes.studentHome,
                 (route) => false,
           );
+        }
+        else if (index == 1) {
+          Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+            builder: (_) => StudentHistoryScreen(
+                repository: FirestoreAttendanceRepository()),
+          ));
         }
         break;
 
