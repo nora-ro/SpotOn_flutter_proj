@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/rtdb_lab_writer.dart';
+
 // بصمة المغناطيسية: بنقيس 3 قيم ما بتتأثرش بزاوية مسك التلفون:
 //   M = قوة المجال الكلية
 //   V = المركبة الرأسية (على اتجاه الجاذبية)
@@ -100,6 +102,10 @@ class _HomePageState extends State<HomePage> {
   double progress = 0;
 
   List<MRoom> rooms = [];
+  // اسم المعمل -> key بتاعه في الـ Realtime Database
+  final Map<String, String> _keys = {};
+  // true لو الشاشة اتحملت من الـ Realtime Database (يعني التعديلات بتتحفظ فيه)
+  bool _synced = false;
   final roomCtrl = TextEditingController();
 
   final spotCtrl = TextEditingController();
@@ -143,6 +149,120 @@ class _HomePageState extends State<HomePage> {
           .toList();
     }
     _autoCalibrate();
+    if (mounted) setState(() {});
+    // المصدر الأساسي هو الـ Realtime Database؛ اللي على التلفون مجرد نسخة أوفلاين.
+    await _pullRemote();
+    _autoCalibrate();
+    if (mounted) setState(() {});
+  }
+
+  /// بيحمّل المعامل من الـ Realtime Database ويستبدل النسخة المحلية.
+  Future<void> _pullRemote() async {
+    try {
+      final remote = await RtdbLabWriter.fetchAll();
+      final list = <MRoom>[];
+      final keys = <String, String>{};
+      remote.forEach((key, j) {
+        try {
+          final r = MRoom.fromJson(j);
+          list.add(r);
+          keys[r.name] = key;
+        } catch (_) {}
+      });
+      rooms = list;
+      _keys
+        ..clear()
+        ..addAll(keys);
+      _synced = true;
+      await _saveRooms();
+    } catch (_) {
+      _synced = false;
+      _msg('مفيش اتصال بالـ Realtime Database، والتعديلات مش هتتحفظ دلوقتي.');
+    }
+  }
+
+  /// بيرفع حالة المعمل [room] للـ Realtime Database (معمل جديد أو تحديث نقطه).
+  /// بيرجّع true لو نجح؛ والمتغيرات المحلية بتتعدل بعد النجاح بس.
+  Future<bool> _pushRoom(MRoom room) async {
+    if (!_synced) {
+      _msg('مش متصلة بالـ Realtime Database. اتأكدي من النت وأعيدي تحميل الشاشة (أيقونة السحابة).');
+      return false;
+    }
+    try {
+      final pts = room.points.map((p) => p.toJson()).toList();
+      final key = _keys[room.name];
+      if (key == null) {
+        _keys[room.name] = await RtdbLabWriter.createLab(room.name, pts);
+      } else {
+        await RtdbLabWriter.putPoints(key, pts);
+      }
+      return true;
+    } catch (e) {
+      _msg('فشل الحفظ في الـ Realtime Database: $e');
+      return false;
+    }
+  }
+
+  /// بيضيف نقطة لمعمل (وبيعمله لو مش موجود) ويرفعها للـ Realtime Database.
+  Future<MRoom?> _addPointTo(String name, Feat f) async {
+    MRoom? room;
+    for (final r in rooms) {
+      if (r.name == name) room = r;
+    }
+    final candidate = MRoom(name, [...?room?.points, f]);
+    if (!await _pushRoom(candidate)) return null;
+    if (room == null) {
+      room = candidate;
+      rooms.add(room);
+    } else {
+      room.points.add(f);
+    }
+    await _saveRooms();
+    return room;
+  }
+
+  Future<void> _deleteRoom(MRoom r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('مسح ${r.name}؟'),
+        content: const Text(
+            'هيتمسح المعمل وكل نقطه من الـ Realtime Database، وهيختفي من الـ Atlas ومن الـ check-in.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('مسح')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (!_synced) {
+      _msg('مش متصلة بالـ Realtime Database.');
+      return;
+    }
+    try {
+      final key = _keys[r.name];
+      if (key != null) await RtdbLabWriter.deleteLab(key);
+      _keys.remove(r.name);
+      rooms.remove(r);
+      _autoCalibrate();
+      await _saveRooms();
+      if (mounted) setState(() {});
+    } catch (e) {
+      _msg('فشل المسح من الـ Realtime Database: $e');
+    }
+  }
+
+  Future<void> _undoLastPoint(MRoom r) async {
+    if (r.points.isEmpty) return;
+    final candidate = MRoom(r.name, r.points.sublist(0, r.points.length - 1));
+    if (!await _pushRoom(candidate)) return;
+    r.points.removeLast();
+    _autoCalibrate();
+    await _saveRooms();
     if (mounted) setState(() {});
   }
 
@@ -357,17 +477,9 @@ class _HomePageState extends State<HomePage> {
     }
     final f = await _capture();
     if (f == null) return;
-    MRoom? room;
-    for (final r in rooms) {
-      if (r.name == name) room = r;
-    }
-    if (room == null) {
-      room = MRoom(name, []);
-      rooms.add(room);
-    }
-    room.points.add(f);
+    final room = await _addPointTo(name, f);
+    if (room == null) return;
     _autoCalibrate();
-    await _saveRooms();
     if (mounted) setState(() {});
     _msg('نقطة ${room.points.length} لـ $name: '
         'M=${f.m.toStringAsFixed(1)} V=${f.v.toStringAsFixed(1)} H=${f.h.toStringAsFixed(1)} µT');
@@ -503,20 +615,12 @@ class _HomePageState extends State<HomePage> {
       await _saveTests();
     }
 
-    // تعلّم: ضيف القراءة كنقطة للمعمل الصح
-    MRoom? room;
-    for (final r in rooms) {
-      if (r.name == label) room = r;
-    }
-    if (room == null) {
-      room = MRoom(label, []);
-      rooms.add(room);
-    }
-    room.points.add(f);
+    // تعلّم: ضيف القراءة كنقطة للمعمل الصح (وارفعها للـ Realtime Database)
+    final room = await _addPointTo(label, f);
+    if (room == null) return;
     lastFeat = null;
     lastVerdict = null;
     _autoCalibrate();
-    await _saveRooms();
     if (mounted) setState(() {});
     _msg('اتعلّم: اتضافت القراءة كنقطة لـ $label (دلوقتي ${room.points.length} نقطة)');
   }
@@ -617,21 +721,25 @@ class _HomePageState extends State<HomePage> {
       final imported = (jsonDecode(text) as List)
           .map((e) => MRoom.fromJson(Map<String, dynamic>.from(e)))
           .toList();
+      var done = 0;
       for (final ir in imported) {
         MRoom? ex;
         for (final r in rooms) {
           if (r.name == ir.name) ex = r;
         }
+        final candidate = MRoom(ir.name, [...?ex?.points, ...ir.points]);
+        if (!await _pushRoom(candidate)) break;
         if (ex == null) {
-          rooms.add(ir);
+          rooms.add(candidate);
         } else {
           ex.points.addAll(ir.points);
         }
+        done++;
       }
       _autoCalibrate();
       await _saveRooms();
       if (mounted) setState(() {});
-      _msg('اتضافت ${imported.length} معمل');
+      _msg('اترفع $done من ${imported.length} معمل للـ Realtime Database');
     } catch (e) {
       _msg('الـ JSON غلط: $e');
     }
@@ -673,7 +781,22 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('بصمة المغناطيسية للمعامل')),
+      appBar: AppBar(
+        title: const Text('بصمة المغناطيسية للمعامل'),
+        actions: [
+          IconButton(
+            icon: Icon(_synced ? Icons.cloud_done : Icons.cloud_off),
+            tooltip: _synced
+                ? 'متصل بالـ Realtime Database (اضغطي للتحديث)'
+                : 'مش متصل (اضغطي لإعادة المحاولة)',
+            onPressed: () async {
+              await _pullRemote();
+              _autoCalibrate();
+              if (mounted) setState(() {});
+            },
+          ),
+        ],
+      ),
       body: Directionality(
         textDirection: TextDirection.rtl,
         child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -714,21 +837,11 @@ class _HomePageState extends State<HomePage> {
                 IconButton(
                   icon: const Icon(Icons.undo),
                   tooltip: 'امسح آخر نقطة',
-                  onPressed: () async {
-                    if (r.points.isNotEmpty) r.points.removeLast();
-                    _autoCalibrate();
-                    await _saveRooms();
-                    setState(() {});
-                  },
+                  onPressed: () => _undoLastPoint(r),
                 ),
                 IconButton(
                   icon: const Icon(Icons.delete),
-                  onPressed: () async {
-                    rooms.remove(r);
-                    _autoCalibrate();
-                    await _saveRooms();
-                    setState(() {});
-                  },
+                  onPressed: () => _deleteRoom(r),
                 ),
               ]),
             ),
