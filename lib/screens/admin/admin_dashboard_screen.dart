@@ -54,6 +54,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   List<AdminLabModel> _labs = [];
   bool _isLoading = true;
+  String? _labsError; // لو فشل تحميل المعامل من الـ Realtime Database
 
   // بيانات الأدمن الحقيقية من Firestore (collection: users)
   AppUser? _admin;
@@ -79,12 +80,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Future<void> _loadLabs() async {
-    final data = await AdminLabService.instance.fetchLabs();
-    if (!mounted) return;
-    setState(() {
-      _labs = data;
-      _isLoading = false;
-    });
+    try {
+      final data = await AdminLabService.instance.fetchLabs();
+      if (!mounted) return;
+      setState(() {
+        _labs = data;
+        _labsError = null;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _labsError = 'Could not load labs. Pull down to retry.';
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -116,6 +126,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         _buildHeader(),
                         const SizedBox(height: 16),
                         _buildMapCard(),
+                        if (_labsError != null && _labs.isEmpty) ...[
+                          const SizedBox(height: 16),
+                          _buildMessageCard(_labsError!),
+                        ] else if (_labs.isEmpty) ...[
+                          const SizedBox(height: 16),
+                          _buildMessageCard('No labs found in the database.'),
+                        ],
                         for (final lab in _labs) ...[
                           const SizedBox(height: 16),
                           _buildLabCard(lab),
@@ -152,7 +169,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
   }
 
-  void _openCalibration() => _push(const calibration.HomePage());
+  /// بعد الرجوع من المعايرة بنحدّث المعامل من الـ Realtime Database.
+  void _openCalibration() => Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => const calibration.HomePage()))
+      .then((_) {
+    if (mounted) _loadLabs();
+  });
 
   void _push(Widget screen) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
@@ -279,19 +301,69 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               radius: 2,
               child: SizedBox(
                 height: 78,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (int i = 0; i < _labs.length; i++) ...[
-                      if (i > 0) const DashedVerticalLine(color: _cardBorder),
-                      Expanded(child: _MapCell(lab: _labs[i])),
-                    ],
-                  ],
-                ),
+                child: _labs.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'No beacons',
+                          style: TextStyle(
+                            fontFamily: 'Georgia',
+                            fontStyle: FontStyle.italic,
+                            fontSize: 12,
+                            color: _inkMuted,
+                          ),
+                        ),
+                      )
+                    : LayoutBuilder(
+                        builder: (context, c) {
+                          // خلايا بعرض ثابت (أقل حاجة 78) والخريطة بتتحرك أفقيًا
+                          // لو المعامل كتير.
+                          final cellW = (c.maxWidth / _labs.length)
+                              .clamp(78.0, double.infinity)
+                              .toDouble();
+                          return SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (int i = 0; i < _labs.length; i++) ...[
+                                  if (i > 0)
+                                    const DashedVerticalLine(
+                                        color: _cardBorder),
+                                  SizedBox(
+                                    width: cellW,
+                                    child: _MapCell(lab: _labs[i]),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildMessageCard(String text) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _cardSurface,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: _cardBorder, width: 1.5),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontFamily: 'Georgia',
+          fontStyle: FontStyle.italic,
+          fontSize: 13,
+          color: _inkMuted,
+        ),
       ),
     );
   }
@@ -460,7 +532,10 @@ class _MapCell extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'LAB ${lab.roomCode}',
+          lab.mapLabel,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
           style: const TextStyle(
             fontFamily: 'Georgia',
             fontSize: 9,
