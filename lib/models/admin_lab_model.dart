@@ -1,6 +1,8 @@
+enum LabCalibrationStatus { calibrated, driftAlert }
 
 /// نموذج معمل في لوحة الأدمن (Campus Atlas):
 /// متوسط قراءات المجال المغناطيسي + نسبة السماحية + حالة المعايرة.
+
 class AdminLabModel {
   final String labId;
   final String name;
