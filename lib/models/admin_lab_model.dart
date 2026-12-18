@@ -1,4 +1,3 @@
-enum LabCalibrationStatus { calibrated, driftAlert }
 
 /// نموذج معمل في لوحة الأدمن (Campus Atlas):
 /// متوسط قراءات المجال المغناطيسي + نسبة السماحية + حالة المعايرة.
@@ -27,7 +26,19 @@ class AdminLabModel {
 
   bool get hasDrift => status == LabCalibrationStatus.driftAlert;
 
-  String get locationLabel => '$floorLabel · Room $roomCode';
+  bool get hasRoom => roomCode.isNotEmpty && roomCode != '-';
+
+  /// "Floor 3 · Room 302" — بيعرض بس اللي موجود في الداتا بيز.
+  String get locationLabel {
+    final parts = <String>[
+      if (floorLabel.isNotEmpty) floorLabel,
+      if (hasRoom) 'Room $roomCode',
+    ];
+    return parts.isEmpty ? 'Location not set' : parts.join(' · ');
+  }
+
+  /// النص اللي بيظهر تحت الـ beacon في الخريطة.
+  String get mapLabel => hasRoom ? 'LAB $roomCode' : name;
   String get toleranceLabel =>
       'Tolerance ±${toleranceMicroTesla.toStringAsFixed(1)} µT';
 
