@@ -1,32 +1,38 @@
-enum LabCalibrationStatus { calibrated, driftAlert }
+enum LabCalibrationStatus { calibrated, driftAlert, notCalibrated }
 
 /// نموذج معمل في لوحة الأدمن (Campus Atlas):
-/// متوسط قراءات المجال المغناطيسي + نسبة السماحية + حالة المعايرة.
-
+/// بيانات المعمل من Firestore (collection `labs`) + إحصائيات البصمة المغناطيسية
+/// (متوسط القراءات + السماحية + حالة المعايرة) لو المعمل ليه بصمات.
 class AdminLabModel {
   final String labId;
   final String name;
   final String roomCode; // مثال: 302
   final String floorLabel; // مثال: Floor 3
-  final double toleranceMicroTesla; // µT
-  final double avgM; // قوة المجال الكلية
-  final double avgV; // المركبة الرأسية
-  final double avgH; // المركبة الأفقية
+  final double? toleranceMicroTesla; // µT (null لو مفيش بصمات)
+  final double? avgM; // قوة المجال الكلية
+  final double? avgV; // المركبة الرأسية
+  final double? avgH; // المركبة الأفقية
   final LabCalibrationStatus status;
+  final int enrolledCount;
+  final bool isActive;
 
   const AdminLabModel({
     required this.labId,
     required this.name,
     required this.roomCode,
     required this.floorLabel,
-    required this.toleranceMicroTesla,
-    required this.avgM,
-    required this.avgV,
-    required this.avgH,
     required this.status,
+    this.toleranceMicroTesla,
+    this.avgM,
+    this.avgV,
+    this.avgH,
+    this.enrolledCount = 0,
+    this.isActive = true,
   });
 
   bool get hasDrift => status == LabCalibrationStatus.driftAlert;
+  bool get isNotCalibrated => status == LabCalibrationStatus.notCalibrated;
+  bool get hasStats => avgM != null && avgV != null && avgH != null;
 
   bool get hasRoom => roomCode.isNotEmpty && roomCode != '-';
 
@@ -41,8 +47,21 @@ class AdminLabModel {
 
   /// النص اللي بيظهر تحت الـ beacon في الخريطة.
   String get mapLabel => hasRoom ? 'LAB $roomCode' : name;
-  String get toleranceLabel =>
-      'Tolerance ±${toleranceMicroTesla.toStringAsFixed(1)} µT';
+
+  String get toleranceLabel => toleranceMicroTesla == null
+      ? 'No fingerprints'
+      : 'Tolerance ±${toleranceMicroTesla!.toStringAsFixed(1)} µT';
+
+  /// السطر اللي تحت اسم المعمل في الكارت.
+  String get subtitle {
+    final parts = <String>[
+      locationLabel,
+      toleranceLabel,
+      '$enrolledCount enrolled',
+      if (!isActive) 'Inactive',
+    ];
+    return parts.join(' · ');
+  }
 
   static String formatMicroTesla(double v) => '${v.toStringAsFixed(1)} µT';
 
@@ -56,10 +75,12 @@ class AdminLabModel {
         'avgV': avgV,
         'avgH': avgH,
         'status': status.name,
+        'enrolledCount': enrolledCount,
+        'isActive': isActive,
       };
 
   factory AdminLabModel.fromMap(Map<String, dynamic> map) {
-    double numOf(String k) => (map[k] as num?)?.toDouble() ?? 0;
+    double? numOf(String k) => (map[k] as num?)?.toDouble();
     return AdminLabModel(
       labId: (map['labId'] ?? '').toString(),
       name: (map['name'] ?? 'Unknown Lab').toString(),
@@ -69,9 +90,13 @@ class AdminLabModel {
       avgM: numOf('avgM'),
       avgV: numOf('avgV'),
       avgH: numOf('avgH'),
-      status: map['status'] == 'driftAlert'
-          ? LabCalibrationStatus.driftAlert
-          : LabCalibrationStatus.calibrated,
+      status: switch (map['status']) {
+        'driftAlert' => LabCalibrationStatus.driftAlert,
+        'calibrated' => LabCalibrationStatus.calibrated,
+        _ => LabCalibrationStatus.notCalibrated,
+      },
+      enrolledCount: (map['enrolledCount'] as num?)?.toInt() ?? 0,
+      isActive: (map['isActive'] as bool?) ?? true,
     );
   }
 }
