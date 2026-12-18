@@ -5,11 +5,11 @@ import '../models.dart';
 import '../sensor_reader.dart';
 import '../theme.dart';
 import '../widgets/widgets.dart';
-import 'journal_page.dart';
-
+import '../../../core/app_colors.dart';
+import '../../../screens/student/student_history_screen.dart';
+import '../../../services/firestore_attendance_repository.dart';
 enum Phase { loading, idle, scanning, done }
 
-/// اللي بيتعرض في الكارت حسب الحالة.
 class _View {
   final String chip;
   final ChipKind chipKind;
@@ -421,7 +421,24 @@ class _HomePageState extends State<HomePage> {
       ]),
     );
   }
-
+  // الجورنال: شاشة التيم بتقرا من attendance_logs
+  void _openJournal() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        backgroundColor: AppColors.parchment,
+        appBar: AppBar(
+          backgroundColor: AppColors.parchment,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          foregroundColor: C.ink,
+        ),
+        body: StudentHistoryScreen(
+          repository: FirestoreAttendanceRepository(
+              uid: profile.uid.isEmpty ? null : profile.uid),
+        ),
+      ),
+    ));
+  }
   Widget _recent() {
     final items = recent.take(3).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -433,8 +450,7 @@ class _HomePageState extends State<HomePage> {
                 fontSize: 28,
                 color: C.ink)),
         TextButton(
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => JournalPage(repo: widget.repo))),
+          onPressed: _openJournal,
           child: const Text('View Journal',
               style: TextStyle(
                   fontFamily: F.body,
