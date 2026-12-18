@@ -1,0 +1,109 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../features/checkin/data/rtdb_fingerprints.dart';
+
+/// قراءة/كتابة بصمات المعامل في Firebase Realtime Database (REST API).
+///
+/// الشكل في الداتا بيز (الجذر Array):
+///   [ { name, points: [ {m,v,h,n,sd}, ... ], ...حقول اختيارية }, ... ]
+/// كل معمل ليه "key" (رقم الخانة في الـ Array)، والكتابة بتبقى على معمل واحد
+/// بس، فمش بنلمس باقي المعامل ولا الحقول الاختيارية (nameEn / floor / room ...).
+///
+/// الكتابة محتاجة مستخدم مسجّل دخول، وكمان الـ Rules لازم تسمح بالكتابة
+/// للأدمن، وإلا الطلب بيرجع 401 Permission denied.
+class RtdbLabWriter {
+  RtdbLabWriter._();
+
+  static const _timeout = Duration(seconds: 15);
+
+  static Future<dynamic> _request(
+    String method,
+    String path, {
+    Object? body,
+    bool shallow = false,
+  }) async {
+    String? token;
+    try {
+      token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    } catch (_) {}
+
+    final params = <String>[
+      if (shallow) 'shallow=true',
+      if (token != null) 'auth=$token',
+    ];
+    final file = path.isEmpty ? '.json' : '$path.json';
+    final uri = Uri.parse(
+        '${RtdbFingerprints.baseUrl}/$file${params.isEmpty ? '' : '?${params.join('&')}'}');
+
+    final client = HttpClient()..connectionTimeout = _timeout;
+    try {
+      final req = await client.openUrl(method, uri).timeout(_timeout);
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode(body)));
+      }
+      final res = await req.close().timeout(_timeout);
+      final text = await res
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 30));
+      if (res.statusCode != 200) {
+        throw HttpException(res.statusCode == 401
+            ? 'Permission denied (الـ Rules مش مسموح فيها بالكتابة لليوزر ده)'
+            : 'RTDB status ${res.statusCode}');
+      }
+      return text.isEmpty ? null : jsonDecode(text);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// كل المعامل: key → { name, points, ... }
+  static Future<Map<String, Map<String, dynamic>>> fetchAll() async {
+    final data = await _request('GET', '');
+    final Iterable<MapEntry<String, dynamic>> entries;
+    if (data is List) {
+      entries = data.asMap().entries.map((e) => MapEntry('${e.key}', e.value));
+    } else if (data is Map) {
+      entries = data.entries.map((e) => MapEntry('${e.key}', e.value));
+    } else {
+      return {};
+    }
+    final out = <String, Map<String, dynamic>>{};
+    for (final e in entries) {
+      final v = e.value;
+      if (v is Map && v['name'] is String && v['points'] is List) {
+        out[e.key] = Map<String, dynamic>.from(v);
+      }
+    }
+    return out;
+  }
+
+  /// بيستبدل نقط معمل موجود (باقي حقول المعمل زي ما هي).
+  static Future<void> putPoints(String key, List<Map<String, dynamic>> points) =>
+      _request('PUT', '$key/points', body: points);
+
+  /// بيعمل معمل جديد في آخر الـ Array ويرجّع الـ key بتاعه.
+  static Future<String> createLab(
+      String name, List<Map<String, dynamic>> points) async {
+    final shallow = await _request('GET', '', shallow: true);
+    var maxKey = -1;
+    if (shallow is Map) {
+      for (final k in shallow.keys) {
+        final n = int.tryParse('$k');
+        if (n != null && n > maxKey) maxKey = n;
+      }
+    } else if (shallow is List) {
+      for (var i = 0; i < shallow.length; i++) {
+        if (shallow[i] != null) maxKey = i;
+      }
+    }
+    final key = '${maxKey + 1}';
+    await _request('PUT', key, body: {'name': name, 'points': points});
+    return key;
+  }
+
+  static Future<void> deleteLab(String key) => _request('DELETE', key);
+}
