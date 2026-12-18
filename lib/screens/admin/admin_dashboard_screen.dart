@@ -55,6 +55,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   List<AdminLabModel> _labs = [];
   bool _isLoading = true;
   String? _labsError; // لو فشل تحميل المعامل من الـ Realtime Database
+  bool _statsMissing = false; // true لو إحصائيات البصمات (RTDB) ماتحمّلتش
 
   // بيانات الأدمن الحقيقية من Firestore (collection: users)
   AppUser? _admin;
@@ -85,13 +86,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       if (!mounted) return;
       setState(() {
         _labs = data;
+        _statsMissing = !AdminLabService.instance.lastStatsLoaded;
         _labsError = null;
         _isLoading = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      final reason = e.toString().replaceFirst('Exception: ', '');
       setState(() {
-        _labsError = 'Could not load labs. Pull down to retry.';
+        _labsError = 'Could not load labs.\n$reason\nPull down to retry.';
         _isLoading = false;
       });
     }
@@ -132,6 +135,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         ] else if (_labs.isEmpty) ...[
                           const SizedBox(height: 16),
                           _buildMessageCard('No labs found in the database.'),
+                        ],
+                        if (_statsMissing && _labs.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          _buildMessageCard(
+                              'Calibration stats are unavailable (could not read the Realtime Database).'),
                         ],
                         for (final lab in _labs) ...[
                           const SizedBox(height: 16),
@@ -277,7 +285,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
               Text(
-                '${_labs.length} Active Beacons',
+                '${_labs.where((l) => l.isActive).length} Active Beacons',
                 style: const TextStyle(
                   fontFamily: 'Georgia',
                   fontStyle: FontStyle.italic,
@@ -407,7 +415,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${lab.locationLabel} · ${lab.toleranceLabel}',
+                      lab.subtitle,
                       style: const TextStyle(
                         fontFamily: 'Georgia',
                         fontSize: 11.5,
@@ -429,21 +437,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               borderRadius: BorderRadius.circular(4),
               border: Border.all(color: _divider, width: 1),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _StatCell(label: 'avgM', value: lab.avgM),
-                ),
-                Expanded(
-                  child: _StatCell(label: 'avgV', value: lab.avgV),
-                ),
-                Expanded(
-                  child: _StatCell(label: 'avgH', value: lab.avgH),
-                ),
-              ],
-            ),
+            child: !lab.hasStats
+                ? const Text(
+                    'No fingerprints recorded for this lab yet.',
+                    style: TextStyle(
+                      fontFamily: 'Georgia',
+                      fontStyle: FontStyle.italic,
+                      fontSize: 12,
+                      color: _inkMuted,
+                    ),
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: _StatCell(label: 'avgM', value: lab.avgM!),
+                      ),
+                      Expanded(
+                        child: _StatCell(label: 'avgV', value: lab.avgV!),
+                      ),
+                      Expanded(
+                        child: _StatCell(label: 'avgH', value: lab.avgH!),
+                      ),
+                    ],
+                  ),
           ),
-          if (lab.hasDrift) ...[
+          if (lab.hasDrift || lab.isNotCalibrated) ...[
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,
@@ -455,11 +473,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     _openCalibration();
                   }
                 },
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
                   child: Text(
-                    'Recalibrate Lab →',
-                    style: TextStyle(
+                    lab.hasDrift ? 'Recalibrate Lab →' : 'Calibrate Lab →',
+                    style: const TextStyle(
                       fontFamily: 'Georgia',
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -476,16 +495,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _statusBadge(AdminLabModel lab) {
-    final ok = !lab.hasDrift;
-    final fg = ok ? _okText : _driftText;
+    final Color fg;
+    final Color bg;
+    final String text;
+    if (lab.hasDrift) {
+      fg = _driftText;
+      bg = _driftBg;
+      text = 'Drift Alert';
+    } else if (lab.isNotCalibrated) {
+      fg = _inkMuted;
+      bg = _innerBox;
+      text = 'Not Calibrated';
+    } else {
+      fg = _okText;
+      bg = _okBg;
+      text = 'Calibrated';
+    }
     return DashedBorder(
       color: fg,
-      background: ok ? _okBg : _driftBg,
+      background: bg,
       radius: 2,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         child: Text(
-          ok ? 'Calibrated' : 'Drift Alert',
+          text,
           style: TextStyle(
             fontFamily: 'Georgia',
             fontSize: 11,
@@ -507,7 +540,9 @@ class _MapCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final dot = lab.hasDrift
         ? const Color(0xFFC2547A)
-        : const Color(0xFF2E8B8B);
+        : (lab.isNotCalibrated || !lab.isActive)
+            ? const Color(0xFF9A8A78)
+            : const Color(0xFF2E8B8B);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
