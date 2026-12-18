@@ -10,6 +10,7 @@ import '../../core/app_spacing.dart';
 import '../../core/app_text.dart';
 import '../../models/user_model.dart';
 import '../../services/user_repository.dart';
+import 'admin_nav.dart';
 
 class ManageUsersScreen extends StatefulWidget {
   final UserRepository repository;
@@ -93,9 +94,7 @@ class _ManageUsersScreenState extends State<ManageUsersScreen> {
       ),
       bottomNavigationBar: AdminBottomNav(
         currentIndex: 2,
-        onTap: (index) {
-          // Navigation will be connected later.
-        },
+        onTap: (index) => adminNavigate(context, 2, index),
       ),
     );
   }
