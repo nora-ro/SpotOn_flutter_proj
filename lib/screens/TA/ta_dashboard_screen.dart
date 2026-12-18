@@ -2,16 +2,28 @@
 import 'dart:ui' show PathMetric;
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'controllers/ta_dashboard_controller.dart';
 import 'ta_reports_screen.dart';
 import '../shared/profile_screen.dart';
+import '../../models/ta_report_model.dart';
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class TaDashboardScreen extends StatefulWidget {
   const TaDashboardScreen({super.key});
 
   @override
   State<TaDashboardScreen> createState() => _TaDashboardScreenState();
+
 }
 
 class _TaDashboardScreenState extends State<TaDashboardScreen> {
+  final TaDashboardController controller =
+    Get.put(TaDashboardController());
+
+   final int _selectedNavIndex = 0;
   // ------------------------------------------- Colors
   static const Color _bgCenter = Color(0xFFF6E9CC);
   static const Color _bgMid = Color(0xFFD8BC8A);
@@ -72,98 +84,61 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
     );
   }
 
-  // ------------------------------------------------------------------ State
-  static const List<String> _labs = [
-    'Embedded Systems Lab',
-    'Digital Logic Lab',
-    'Circuits Lab',
-  ];
+ // ------------------------------------------------------------------ State
 
-  String _selectedLab = _labs.first;
-  DateTime _selectedDate = DateTime.now();
-  int _selectedNavIndex = 0;
-  final TextEditingController _searchController = TextEditingController();
-  String _query = '';
+final TextEditingController _searchController = TextEditingController();
 
-  // Summary numbers (replace with real data later)
-  final int _totalPresent = 24;
-  final int _totalVerified = 23;
-  final int _totalPending = 1;
+String _taName = 'Loading...';
 
-  final List<Map<String, String>> _students = [
-    {
-      'name': 'Nadia El-Masry',
-      'id': '20230418',
-      'time': '09:14:22 AM',
-      'status': 'Matched',
-      'lab': 'Embedded Systems Lab',
-    },
-    {
-      'name': 'Omar Farouk',
-      'id': '20230192',
-      'time': '09:12:08 AM',
-      'status': 'Matched',
-      'lab': 'Embedded Systems Lab',
-    },
-    {
-      'name': 'Laila Sherif',
-      'id': '20230845',
-      'time': '09:09:51 AM',
-      'status': 'Offline Sync',
-      'lab': 'Embedded Systems Lab',
-    },
-    {
-      'name': 'Youssef Adel',
-      'id': '20230511',
-      'time': '09:04:19 AM',
-      'status': 'Matched',
-      'lab': 'Embedded Systems Lab',
-    },
-  ];
+StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSubscription;
 
-  List<Map<String, String>> get _filteredStudents {
-    final q = _query.trim().toLowerCase();
-    return _students.where((s) {
-      final labOk = s['lab'] == _selectedLab;
-      final searchOk = q.isEmpty ||
-          s['name']!.toLowerCase().contains(q) ||
-          s['id']!.contains(q);
-      return labOk && searchOk;
-    }).toList();
+@override
+void initState() {
+  super.initState();
+
+  final user = FirebaseAuth.instance.currentUser;
+
+  if (user == null) {
+    _taName = 'User';
+    return;
   }
 
-  String get _formattedDate {
-    final d = _selectedDate.day.toString().padLeft(2, '0');
-    final m = _selectedDate.month.toString().padLeft(2, '0');
-    return '$d /$m /${_selectedDate.year}';
-  }
+  _userSubscription = FirebaseFirestore.instance
+      .collection('users')
+      .doc(user.uid)
+      .snapshots()
+      .listen((doc) {
+    if (!mounted) return;
+
+    final name = doc.data()?['name']?.toString().trim();
+
+    setState(() {
+      _taName = (name != null && name.isNotEmpty)
+          ? name
+          : 'User';
+    });
+  });
+}
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+void dispose() {
+  _userSubscription?.cancel();
+  _searchController.dispose();
+  super.dispose();
+}
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.light(
-            primary: _darkBrown,
-            onPrimary: Colors.white,
-            surface: _bgCenter,
-            onSurface: _darkBrown,
-          ),
-        ),
-        child: child!,
-      ),
-    );
-    if (picked != null) setState(() => _selectedDate = picked);
+  final picked = await showDatePicker(
+    context: context,
+    initialDate: controller.selectedDate.value,
+    firstDate: DateTime(2020),
+    lastDate: DateTime(2035),
+  );
+
+  if (picked != null) {
+    controller.changeDate(picked);
   }
+}
 
   // ------------------------------------------------------------------ Build
   @override
@@ -222,83 +197,124 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
               ),
               const SizedBox(height: 2),
               Text(
-                'Karim Mansour · Teaching Assistant',
+                '$_taName · Teaching Assistant',
                 style: _body(12.5, style: FontStyle.italic),
               ),
             ],
           ),
         ),
         const SizedBox(width: 8),
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: _DashedBox(
-            color: _darkBrown,
-            radius: 3,
-            fill: _cardBg,
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            child: Text('Read-Only', style: _body(11, weight: FontWeight.bold)),
-          ),
-        ),
+       Padding(
+  padding: const EdgeInsets.only(top: 2),
+  child: Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF3E2BE),
+      borderRadius: BorderRadius.circular(4),
+      border: Border.all(
+        color: const Color(0xFF7D5D3B),
+        width: 1,
+      ),
+    ),
+    child: const Text(
+      'Read-Only',
+      style: TextStyle(
+        fontFamily: 'Georgia',
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFF3A2416),
+      ),
+    ),
+  ),
+),
       ],
     );
   }
 
   // ---------------------------------------------------------------- Filters
-  Widget _buildFilters() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Laboratory',
-                  style: _body(12.5, weight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              _fieldBox(
+
+Widget _buildFilters() {
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Laboratory',
+              style: _body(12.5, weight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Obx(() {
+              final labs = controller.labs;
+              final selectedLab = controller.selectedLab.value;
+
+              return _fieldBox(
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: _selectedLab,
+                    value: labs.contains(selectedLab) ? selectedLab : null,
                     isExpanded: true,
                     isDense: true,
                     dropdownColor: _bgCenter,
-                    icon: const Icon(Icons.keyboard_arrow_down,
-                        size: 16, color: _darkBrown),
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down,
+                      size: 16,
+                      color: _darkBrown,
+                    ),
                     style: _body(13),
-                    items: _labs
-                        .map((l) => DropdownMenuItem(
-                              value: l,
-                              child: Text(l, overflow: TextOverflow.ellipsis),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setState(() => _selectedLab = v);
+                    hint: Text('No laboratories', style: _body(13)),
+                    items: labs.map((lab) {
+                      return DropdownMenuItem(
+                        value: lab,
+                        child: Text(
+                          lab,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        controller.changeLab(value);
+                      }
                     },
                   ),
                 ),
-              ),
-            ],
-          ),
+              );
+            }),
+          ],
         ),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Date', style: _body(12.5, weight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              InkWell(
+      ),
+      const SizedBox(width: 9),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Date',
+              style: _body(12.5, weight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Obx(() {
+              final date = controller.selectedDate.value;
+              final formattedDate =
+                  '${date.day.toString().padLeft(2, '0')}/'
+                  '${date.month.toString().padLeft(2, '0')}/'
+                  '${date.year}';
+
+              return InkWell(
                 onTap: _pickDate,
                 child: _fieldBox(
-                  child: Text(_formattedDate, style: _body(13)),
+                  child: Text(formattedDate, style: _body(13)),
                 ),
-              ),
-            ],
-          ),
+              );
+            }),
+          ],
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
+}
 
 
   Widget _fieldBox({required Widget child}) {
@@ -332,7 +348,7 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
           Expanded(
             child: TextField(
               controller: _searchController,
-              onChanged: (v) => setState(() => _query = v),
+              onChanged: controller.changeSearchQuery,
               style: _body(13),
               cursorColor: _darkBrown,
               decoration: InputDecoration(
@@ -350,17 +366,37 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
   }
 
   // ------------------------------------------------------------------ Stats
-  Widget _buildStats() {
+ Widget _buildStats() {
+  return Obx(() {
     return Row(
       children: [
-        Expanded(child: _statCard('Present', _totalPresent, _darkBrown)),
+        Expanded(
+          child: _statCard(
+            'Total Enrolled',
+            controller.totalEnrolled,
+            _darkBrown,
+          ),
+        ),
         const SizedBox(width: 9),
-        Expanded(child: _statCard('Verified', _totalVerified, _green)),
+        Expanded(
+          child: _statCard(
+            'Checked In',
+            controller.checkedIn,
+            _green,
+          ),
+        ),
         const SizedBox(width: 9),
-        Expanded(child: _statCard('Pending', _totalPending, _maroon)),
+        Expanded(
+          child: _statCard(
+            'Absent',
+            controller.absent,
+            _maroon,
+          ),
+        ),
       ],
     );
-  }
+  });
+}
 
   Widget _statCard(String label, int value, Color valueColor) {
     return Container(
@@ -386,67 +422,93 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
     );
   }
 
+
   // ----------------------------------------------------------------- Ledger
   Widget _buildLedger() {
-    final list = _filteredStudents;
+    return Obx(() {
+      final list = controller.filteredStudents;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: _cardBg.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: _darkBrown, width: 1.4),
-        boxShadow: [
-          BoxShadow(
-            color: _darkBrown.withValues(alpha: 0.16),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(4.5),
-        child: Column(
-          children: [
-            // Header
-            Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: _bgMid.withValues(alpha: 0.75),
-                border: const Border(
-                  bottom: BorderSide(color: _darkBrown, width: 1),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child:
-                        _smallCaps('Checked-In Scholars', 16, spacing: 0.4),
-                  ),
-                  Text(
-                    '${list.length} of $_totalPresent',
-                    style: _body(12, weight: FontWeight.bold),
-                  ),
-                ],
-              ),
+      return Container(
+        decoration: BoxDecoration(
+          color: _cardBg.withValues(alpha: 0.85),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: _darkBrown, width: 1.4),
+          boxShadow: [
+            BoxShadow(
+              color: _darkBrown.withValues(alpha: 0.16),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
             ),
-            if (list.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('No attendance records found.',
-                    style: _body(13, color: _mutedBrown)),
-              )
-            else
-              for (int i = 0; i < list.length; i++)
-                _buildRow(list[i], isLast: i == list.length - 1),
           ],
         ),
-      ),
-    );
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(4.5),
+          child: Column(
+            children: [
+              Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: _bgMid.withValues(alpha: 0.75),
+                  border: const Border(
+                    bottom: BorderSide(color: _darkBrown, width: 1),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _smallCaps(
+                        'Checked-In Scholars',
+                        16,
+                        spacing: 0.4,
+                      ),
+                    ),
+                    Text(
+                      '${list.length} of ${controller.checkedIn}',
+                      style: _body(12, weight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+              if (controller.isLoading.value)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                )
+              else if (controller.errorMessage.value.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Error: ${controller.errorMessage.value}',
+                    style: _body(13, color: _maroon),
+                  ),
+                )
+              else if (list.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'No attendance records found.',
+                    style: _body(13, color: _mutedBrown),
+                  ),
+                )
+              else
+                for (int i = 0; i < list.length; i++)
+                  _buildRow(
+                    list[i],
+                    isLast: i == list.length - 1,
+                  ),
+            ],
+          ),
+        ),
+      );
+    });
   }
 
-  Widget _buildRow(Map<String, String> s, {required bool isLast}) {
-    final matched = s['status'] == 'Matched';
+  Widget _buildRow(
+    StudentAttendanceEntry student, {
+    required bool isLast,
+  }) {
+    final late = student.isLate;
 
     return Container(
       height: 68,
@@ -456,7 +518,10 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
             ? null
             : Border(
                 bottom: BorderSide(
-                    color: _borderBrown.withValues(alpha: 0.6), width: 1)),
+                  color: _borderBrown.withValues(alpha: 0.6),
+                  width: 1,
+                ),
+              ),
       ),
       child: Row(
         children: [
@@ -465,10 +530,12 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _smallCaps(s['name']!, 16.5, spacing: 0.3),
+                _smallCaps(student.fullName, 16.5, spacing: 0.3),
                 const SizedBox(height: 3),
-                Text('ID ${s['id']}',
-                    style: _body(11.5, weight: FontWeight.bold)),
+                Text(
+                  'ID ${student.universityId}',
+                  style: _body(11.5, weight: FontWeight.bold),
+                ),
               ],
             ),
           ),
@@ -476,21 +543,28 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(s['time']!, style: _body(12.5, weight: FontWeight.bold)),
+              Text(
+                student.formattedTime,
+                style: _body(12.5, weight: FontWeight.bold),
+              ),
               const SizedBox(height: 4),
               _DashedBox(
-                color: matched ? _green : _borderBrown,
-                fill: matched
-                    ? _green.withValues(alpha: 0.15)
-                    : _bgMid.withValues(alpha: 0.9),
+                color: late ? _maroon : _green,
+                fill: late
+                    ? _maroon.withValues(alpha: 0.15)
+                    : _green.withValues(alpha: 0.15),
                 radius: 3,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
                 child: Text(
-                  s['status']!,
-                  style: _body(10.5,
-                      weight: FontWeight.bold,
-                      color: matched ? _green : _darkBrown),
+                  late ? 'Late' : 'On Time',
+                  style: _body(
+                    10.5,
+                    weight: FontWeight.bold,
+                    color: late ? _maroon : _green,
+                  ),
                 ),
               ),
             ],
@@ -500,6 +574,8 @@ class _TaDashboardScreenState extends State<TaDashboardScreen> {
     );
   }
 
+
+// ------------------------------------------------------------- Bottom nav
   // ------------------------------------------------------------- Bottom nav
   Widget _buildBottomNav() {
   return Container(
@@ -571,7 +647,6 @@ Widget _navItem(
   );
 }
 }
-
 // ---------------------------------------------------------------------------
 // Dashed-border container (used by the "Read-Only" and status badges)
 // ---------------------------------------------------------------------------
