@@ -104,6 +104,9 @@ class _HomePageState extends State<HomePage> {
   List<MRoom> rooms = [];
   // اسم المعمل -> key بتاعه في الـ Realtime Database
   final Map<String, String> _keys = {};
+  // اسم المعمل -> مكانه (الدور / الغرفة) زي ما هو متخزن في الـ RTDB
+  final Map<String, String> _floors = {};
+  final Map<String, String> _roomNums = {};
   // true لو الشاشة اتحملت من الـ Realtime Database (يعني التعديلات بتتحفظ فيه)
   bool _synced = false;
   final roomCtrl = TextEditingController();
@@ -167,6 +170,18 @@ class _HomePageState extends State<HomePage> {
           final r = MRoom.fromJson(j);
           list.add(r);
           keys[r.name] = key;
+          final fl = j['floor']?.toString() ?? '';
+          final rm = j['room']?.toString() ?? '';
+          if (fl.isNotEmpty) {
+            _floors[r.name] = fl;
+          } else {
+            _floors.remove(r.name);
+          }
+          if (rm.isNotEmpty) {
+            _roomNums[r.name] = rm;
+          } else {
+            _roomNums.remove(r.name);
+          }
         } catch (_) {}
       });
       rooms = list;
@@ -253,6 +268,54 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() {});
     } catch (e) {
       _msg('فشل المسح من الـ Realtime Database: $e');
+    }
+  }
+
+  /// بيحدّد الدور ورقم الغرفة للمعمل ويحفظهم في الـ Realtime Database.
+  Future<void> _editLocation(MRoom r) async {
+    final key = _keys[r.name];
+    if (key == null || !_synced) {
+      _msg('مش متصلة بالـ Realtime Database.');
+      return;
+    }
+    final fc = TextEditingController(text: _floors[r.name] ?? '');
+    final rc = TextEditingController(text: _roomNums[r.name] ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('مكان ${r.name}'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: fc,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'الدور (مثال: 3)')),
+          TextField(
+              controller: rc,
+              decoration:
+                  const InputDecoration(labelText: 'رقم الغرفة (مثال: 302)')),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ')),
+        ],
+      ),
+    );
+    final floor = fc.text.trim();
+    final room = rc.text.trim();
+    fc.dispose();
+    rc.dispose();
+    if (ok != true) return;
+    try {
+      await RtdbLabWriter.setLocation(key, floor: floor, room: room);
+      _floors[r.name] = floor;
+      _roomNums[r.name] = room;
+      if (mounted) setState(() {});
+    } catch (e) {
+      _msg('فشل حفظ المكان: $e');
     }
   }
 
@@ -829,11 +892,20 @@ class _HomePageState extends State<HomePage> {
           for (final r in rooms)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(r.name),
+              title: Text(r.name +
+                  ((_floors[r.name] ?? '').isEmpty &&
+                          (_roomNums[r.name] ?? '').isEmpty
+                      ? '  ⚠ المكان مش محدد'
+                      : '  (دور ${_floors[r.name] ?? "-"} · غرفة ${_roomNums[r.name] ?? "-"})')),
               subtitle: Text(r.points.isEmpty
                   ? 'مفيش نقط'
                   : '${r.points.length} نقطة${r.points.length < 8 ? " (يفضل 8+، والمعمل الكبير 20+)" : ""} | M متوسط ${(r.points.map((p) => p.m).reduce((a, b) => a + b) / r.points.length).toStringAsFixed(1)} µT'),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  icon: const Icon(Icons.place),
+                  tooltip: 'حدّد المكان (الدور / الغرفة)',
+                  onPressed: () => _editLocation(r),
+                ),
                 IconButton(
                   icon: const Icon(Icons.undo),
                   tooltip: 'امسح آخر نقطة',
