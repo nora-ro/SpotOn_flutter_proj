@@ -91,4 +91,10 @@ class RtdbLabWriter {
   static Future<void> deleteLab(String key) async {
     await _request('DELETE', key);
   }
+
+  /// بيحدّد مكان المعمل (الدور ورقم الغرفة) من غير ما يلمس النقط.
+  static Future<void> setLocation(String key,
+      {required String floor, required String room}) async {
+    await _request('PATCH', key, body: {'floor': floor, 'room': room});
+  }
 }
