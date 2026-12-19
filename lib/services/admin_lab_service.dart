@@ -53,6 +53,7 @@ class AdminLabService {
     }
 
     final labs = <AdminLabModel>[];
+    final usedFp = <LabFingerprint>{};
     for (final d in snap.docs) {
       final m = d.data();
       final name = (m['lab_name'] ?? m['labName'] ?? d.id).toString();
@@ -72,10 +73,27 @@ class AdminLabService {
         final fp = byId[d.id] ??
             byName[_norm(name)] ??
             (nameEn != null ? byName[_norm(nameEn)] : null);
-        if (fp != null) points = fp.points;
+        if (fp != null) {
+          points = fp.points;
+          usedFp.add(fp);
+        }
       }
 
       labs.add(_toAdminLab(d.id, m, name, points));
+    }
+
+    // المعامل المسجّلة في الـ Realtime Database بس (مالهاش document في Firestore).
+    for (final f in rtdb ?? const <LabFingerprint>[]) {
+      if (f.isOutside || usedFp.contains(f) || f.points.isEmpty) continue;
+      labs.add(_toAdminLab(
+        f.id.isNotEmpty ? f.id : 'rtdb_${_norm(f.name)}',
+        {
+          'floor_label': f.floor,
+          'room': f.room,
+        },
+        f.nameEn ?? f.name,
+        f.points,
+      ));
     }
 
     // Drift Alert الأول، وبعدها اللي مش معايَر، وبعدها بالاسم.
