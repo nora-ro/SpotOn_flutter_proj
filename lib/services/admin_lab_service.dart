@@ -1,22 +1,13 @@
 import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../features/checkin/data/rtdb_fingerprints.dart';
 import '../features/checkin/models.dart';
 import '../models/admin_lab_model.dart';
 
-/// بيجيب معامل لوحة الأدمن (Campus Atlas):
+/// بيجيب معامل لوحة الأدمن (Campus Atlas) من Realtime Database بس.
 ///
-///  - **قايمة المعامل** من Firestore: collection `labs`
-///    (lab_name / floor_label / enrolled_count / is_active ...) — نفس اللي
-///    بيقراه ReportService، ومفيش أي داتا ثابتة.
-///  - **إحصائيات البصمة المغناطيسية** (avgM/avgV/avgH/tolerance/الحالة) من
-///    Realtime Database، أو من حقل `fingerprints` جوه document المعمل لو موجود.
-///
-/// ربط المعمل ببصماته في الـ Realtime Database بيتم بـ:
-///   1) `lab_id` في عنصر الـ RTDB = id بتاع document المعمل في Firestore
-///      (مثال: lab_embedded_01)، أو
-///   2) تطابق الاسم (lab_name / lab_name_en مع name / nameEn في الـ RTDB).
-/// المعمل اللي ملوش بصمات بيظهر "Not Calibrated".
+/// كل معمل في الـ RTDB: { name, points: [ {m,v,h,n,sd} ], (اختياري) lab_id,
+/// nameEn, floor, room }. الإحصائيات (avgM/avgV/avgH/tolerance/الحالة)
+/// بتتحسب من النقاط. المعمل اللي نقطه فاضية مش بيظهر.
 class AdminLabService {
   AdminLabService._();
   static final AdminLabService instance = AdminLabService._();
@@ -27,70 +18,22 @@ class AdminLabService {
   /// معامل ضرب متوسط الـ sd للحصول على الـ tolerance (≈ 2σ).
   static const double toleranceSigma = 2.0;
 
-  /// false لو إحصائيات البصمات (Realtime Database) ماتحمّلتش في آخر تحميل.
+  /// بتفضل true عشان الـ RTDB هي المصدر الوحيد (لو فشلت بنرمي Exception).
   bool lastStatsLoaded = true;
 
-  /// بيرمي Exception بالسبب الحقيقي لو Firestore فشل.
   Future<List<AdminLabModel>> fetchLabs() async {
-    final snap = await FirebaseFirestore.instance
-        .collection('labs')
-        .get()
-        .timeout(const Duration(seconds: 12));
-
-    List<LabFingerprint>? rtdb;
-    try {
-      rtdb = await RtdbFingerprints.load();
-    } catch (_) {}
-    lastStatsLoaded = rtdb != null;
-
-    final byId = <String, LabFingerprint>{};
-    final byName = <String, LabFingerprint>{};
-    for (final f in rtdb ?? const <LabFingerprint>[]) {
-      if (f.isOutside) continue;
-      if (f.id.isNotEmpty) byId[f.id] = f;
-      byName[_norm(f.name)] = f;
-      if (f.nameEn != null) byName[_norm(f.nameEn!)] = f;
+    final rtdb = await RtdbFingerprints.load();
+    if (rtdb == null) {
+      throw Exception('Realtime Database unreachable (no data and no cache).');
     }
+    lastStatsLoaded = true;
 
     final labs = <AdminLabModel>[];
-    final usedFp = <LabFingerprint>{};
-    for (final d in snap.docs) {
-      final m = d.data();
-      final name = (m['lab_name'] ?? m['labName'] ?? d.id).toString();
-      final nameEn = (m['lab_name_en'] ?? m['nameEn'])?.toString();
-
-      // البصمات: من document المعمل نفسه، وإلا من الـ Realtime Database.
-      var points = <Feat>[];
-      final raw = m['fingerprints'];
-      if (raw is List && raw.isNotEmpty) {
-        for (final e in raw) {
-          try {
-            points.add(Feat.fromJson(Map<String, dynamic>.from(e as Map)));
-          } catch (_) {}
-        }
-      }
-      if (points.isEmpty) {
-        final fp = byId[d.id] ??
-            byName[_norm(name)] ??
-            (nameEn != null ? byName[_norm(nameEn)] : null);
-        if (fp != null) {
-          points = fp.points;
-          usedFp.add(fp);
-        }
-      }
-
-      labs.add(_toAdminLab(d.id, m, name, points));
-    }
-
-    // المعامل المسجّلة في الـ Realtime Database بس (مالهاش document في Firestore).
-    for (final f in rtdb ?? const <LabFingerprint>[]) {
-      if (f.isOutside || usedFp.contains(f) || f.points.isEmpty) continue;
+    for (final f in rtdb) {
+      if (f.isOutside || f.points.isEmpty) continue;
       labs.add(_toAdminLab(
         f.id.isNotEmpty ? f.id : 'rtdb_${_norm(f.name)}',
-        {
-          'floor_label': f.floor,
-          'room': f.room,
-        },
+        {'floor_label': f.floor, 'room': f.room},
         f.nameEn ?? f.name,
         f.points,
       ));
